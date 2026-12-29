@@ -268,6 +268,8 @@ export default function PosPage(): JSX.Element {
   const [mixedLines, setMixedLines] = useState<MixLine[]>([])
   const mixLineSeq = useRef(0)
   const [notification, setNotification] = useState('')
+  // Confirmación al cerrar la ventana de venta con carrito no vacío.
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false)
   const { status: loyalty } = useLoyalty()
   const [pendingTickets, setPendingTickets] = useState<{
     count: number
@@ -1207,8 +1209,53 @@ export default function PosPage(): JSX.Element {
     barcodeInputRef.current?.focus()
   }
 
+  // Botón de cerrar de la ventana de venta: si hay carrito, pide confirmación.
+  function requestCloseWindow(): void {
+    if (cart.length > 0) setCancelConfirmOpen(true)
+    else void window.api.closeWindow()
+  }
+
   return (
     <div className={`flex flex-col landscape:flex-row ${isStandaloneWindow ? 'h-screen' : 'h-full'}`}>
+      {isStandaloneWindow && (
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          onClick={requestCloseWindow}
+          title="Cerrar venta"
+          className="fixed right-3 top-3 z-50 h-9 w-9 rounded-full bg-background/90 shadow-md"
+        >
+          <X className="h-5 w-5" />
+        </Button>
+      )}
+
+      <Dialog open={cancelConfirmOpen} onOpenChange={setCancelConfirmOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>¿Cancelar esta venta?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            El carrito tiene {cart.reduce((s, i) => s + i.quantity, 0)} artículo(s). Si cierras la
+            ventana se perderá esta venta.
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCancelConfirmOpen(false)}>
+              Volver
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                setCart([])
+                void window.api.closeWindow()
+              }}
+            >
+              Cancelar venta
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Left panel - Cart */}
       <div className="flex-1 min-h-0 flex flex-col p-4 landscape:border-r order-last landscape:order-none">
         {/* Customer selector: nombre (incremental) · cédula (autocompleta) · agregar */}

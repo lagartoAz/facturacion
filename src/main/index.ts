@@ -22,6 +22,7 @@ import { getRole, getNetworkConfig } from './services/network-config.service'
 import { initBackupService, getBackupService } from './services/backup.service'
 import { verifyAtStartup, startWatchdog, isPortable, getUsbDir } from './services/usb.service'
 import { clearDbPath, getDbPath } from './services/db-location.service'
+import { getWindowMode, setWindowMode, type WindowMode } from './services/window-mode.service'
 
 function formatDateTime(d: Date): string {
   const p = (n: number): string => String(n).padStart(2, '0')
@@ -38,25 +39,17 @@ app.setPath(
     : join(homedir(), '.facturacion-pos')
 )
 
-// F11 toggles fullscreen on any window. Esc is intentionally NOT used (the app
-// opens fullscreen by default, so Esc stays free to close dialogs).
-function attachFullscreenToggle(win: BrowserWindow): void {
-  win.webContents.on('before-input-event', (_event, input) => {
-    if (input.type === 'keyDown' && input.key === 'F11') {
-      win.setFullScreen(!win.isFullScreen())
-    }
-  })
-}
-
 function createWindow(): void {
+  const mode = getWindowMode()
   const mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
     minWidth: 1024,
     minHeight: 700,
     show: false,
-    // Abrir en pantalla completa por defecto; F11 la alterna, Esc la sale.
-    fullscreen: true,
+    // Modo de inicio configurable desde Ajustes (pantalla completa por defecto).
+    // F11 alterna la pantalla completa (lo maneja el renderer via window.api).
+    fullscreen: mode === 'fullscreen',
     autoHideMenuBar: true,
     icon: appIcon,
     webPreferences: {
@@ -64,9 +57,9 @@ function createWindow(): void {
       sandbox: false
     }
   })
-  attachFullscreenToggle(mainWindow)
 
   mainWindow.on('ready-to-show', () => {
+    if (mode === 'maximized') mainWindow.maximize()
     mainWindow.show()
   })
 
@@ -83,10 +76,11 @@ function createWindow(): void {
 }
 
 function createPosWindow(): void {
+  const mode = getWindowMode()
   const posWindow = new BrowserWindow({
     width: 900,
     height: 700,
-    fullscreen: true,
+    fullscreen: mode === 'fullscreen',
     autoHideMenuBar: true,
     icon: appIcon,
     webPreferences: {
@@ -94,7 +88,10 @@ function createPosWindow(): void {
       sandbox: false
     }
   })
-  attachFullscreenToggle(posWindow)
+
+  posWindow.on('ready-to-show', () => {
+    if (mode === 'maximized') posWindow.maximize()
+  })
 
   posWindow.webContents.setWindowOpenHandler((details) => {
     shell.openExternal(details.url)
@@ -113,6 +110,26 @@ app.whenReady().then(() => {
 
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
+  })
+
+  // Window management shared by BOTH the server and client builds (the client
+  // returns early below), so F11, the startup-mode setting and the POS window's
+  // close button work on terminals too. NOTE: `window:openPos` is NOT here — the
+  // client build registers its own in registerClientHandlers(); the server
+  // registers it further down.
+  // Toggle fullscreen on the window that asked (F11 from the renderer).
+  ipcMain.handle('window:toggleFullscreen', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (win) win.setFullScreen(!win.isFullScreen())
+  })
+  // Close the window that asked (POS window "cancelar" button).
+  ipcMain.handle('window:closeSelf', (event) => {
+    BrowserWindow.fromWebContents(event.sender)?.close()
+  })
+  // Startup window mode (pantalla completa / ventana / maximizada), per machine.
+  ipcMain.handle('window:getStartupMode', () => getWindowMode())
+  ipcMain.handle('window:setStartupMode', (_event, mode: WindowMode) => {
+    setWindowMode(mode)
   })
 
   // CLIENT ("Acceso") build: no local database and no USB license — it is just a
@@ -256,7 +273,7 @@ app.whenReady().then(() => {
       })
   }
 
-  // Window management
+  // POS window (server build; the client registers its own in client-proxy).
   ipcMain.handle('window:openPos', () => {
     createPosWindow()
   })

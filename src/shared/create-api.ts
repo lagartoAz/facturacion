@@ -269,6 +269,12 @@ export function createApi(invoke: Invoke) {
 
     // Window management
     openPosWindow: () => invoke('window:openPos'),
+    toggleFullscreen: () => invoke('window:toggleFullscreen') as Promise<void>,
+    closeWindow: () => invoke('window:closeSelf') as Promise<void>,
+    getStartupMode: () =>
+      invoke('window:getStartupMode') as Promise<'fullscreen' | 'maximized' | 'windowed'>,
+    setStartupMode: (mode: 'fullscreen' | 'maximized' | 'windowed') =>
+      invoke('window:setStartupMode', mode) as Promise<void>,
 
     // Backups
     backupNow: () => invoke('backup:now'),

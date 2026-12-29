@@ -15,6 +15,7 @@ import CashRegisterPage from './pages/CashRegisterPage'
 import SettingsPage from './pages/SettingsPage'
 import LoyaltyPage from './pages/LoyaltyPage'
 import { LoyaltyProvider } from './hooks/useLoyalty'
+import { isMobileApp } from './lib/product-image'
 
 export default function App(): JSX.Element {
   // Gate for client ("Acceso") terminals: they must connect to the server first.
@@ -49,6 +50,20 @@ export default function App(): JSX.Element {
     return () => {
       active = false
     }
+  }, [])
+
+  // F11 alterna pantalla completa (escritorio). Se maneja en el renderer porque
+  // el before-input-event del proceso principal resultó poco fiable.
+  useEffect(() => {
+    if (isMobileApp()) return
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'F11') {
+        e.preventDefault()
+        void window.api.toggleFullscreen()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
   }, [])
 
   if (gate === 'checking') return <div className="min-h-screen bg-background" />

@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
-import { Save, Clock, ShieldCheck, FolderOpen, HardDrive, Usb, FileSpreadsheet, Package, FileText, Upload, AlertTriangle, Database, MoveRight, Printer, RefreshCw, Keyboard, X, RotateCcw, Network, Server, Sun, Moon, Smartphone, List, LayoutGrid, Table2 } from 'lucide-react'
+import { Save, Clock, ShieldCheck, FolderOpen, HardDrive, Usb, FileSpreadsheet, Package, FileText, Upload, AlertTriangle, Database, MoveRight, Printer, RefreshCw, Keyboard, X, RotateCcw, Network, Server, Sun, Moon, Smartphone, List, LayoutGrid, Table2, Maximize2, AppWindow, Monitor } from 'lucide-react'
 import { getTheme, setTheme as applyThemeChoice, type Theme } from '@/lib/theme'
 import {
   useInventoryView,
@@ -90,6 +90,7 @@ export default function SettingsPage(): JSX.Element {
   const [saved, setSaved] = useState(false)
   const [theme, setThemeState] = useState<Theme>(() => getTheme())
   const inventoryView = useInventoryView()
+  const [windowMode, setWindowMode] = useState<'fullscreen' | 'maximized' | 'windowed'>('fullscreen')
   const [currentTime, setCurrentTime] = useState(new Date())
   const [backups, setBackups] = useState<BackupEntry[]>([])
   const [backupDir, setBackupDir] = useState('')
@@ -497,9 +498,20 @@ export default function SettingsPage(): JSX.Element {
 
   const isMobileApp = !!(window as unknown as { __mobileApi?: boolean }).__mobileApi
 
+  // Modo de inicio de ventana (solo escritorio).
+  useEffect(() => {
+    if (isMobileApp) return
+    window.api.getStartupMode().then(setWindowMode).catch(() => {})
+  }, [isMobileApp])
+
   function chooseTheme(next: Theme): void {
     applyThemeChoice(next)
     setThemeState(next)
+  }
+
+  function chooseWindowMode(mode: 'fullscreen' | 'maximized' | 'windowed'): void {
+    setWindowMode(mode)
+    void window.api.setStartupMode(mode)
   }
 
   return (
@@ -570,6 +582,44 @@ export default function SettingsPage(): JSX.Element {
           </p>
         </CardContent>
       </Card>
+
+      {!isMobileApp && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg flex items-center gap-2">
+              <Monitor className="h-5 w-5" />
+              Modo de inicio de ventana
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Label className="mb-2 block">Cómo abre la aplicación en esta PC</Label>
+            <div className="flex gap-2">
+              {([
+                ['fullscreen', 'Pantalla completa', Maximize2],
+                ['windowed', 'Ventana', AppWindow],
+                ['maximized', 'Ventana maximizada', Monitor]
+              ] as ['fullscreen' | 'maximized' | 'windowed', string, typeof Monitor][]).map(
+                ([val, label, Icon]) => (
+                  <Button
+                    key={val}
+                    type="button"
+                    variant={windowMode === val ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => chooseWindowMode(val)}
+                    className="flex-1"
+                  >
+                    <Icon className="mr-2 h-4 w-4" />
+                    {label}
+                  </Button>
+                )
+              )}
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Se aplica ahora y en el próximo inicio. F11 alterna la pantalla completa en cualquier momento.
+            </p>
+          </CardContent>
+        </Card>
+      )}
 
       {isMobileApp && <ThermalPrinterCard />}
 
