@@ -55,8 +55,14 @@ export interface ProductFilters {
   category_id?: number
   search?: string
   active_only?: boolean
-  // 'low' = stock at or below its minimum; 'high' = stock above its minimum.
-  stock_level?: 'low' | 'high'
+  // 'low' = stock at or below its minimum; 'high' = stock above its minimum;
+  // 'out' = out of stock (stock <= 0).
+  stock_level?: 'low' | 'high' | 'out'
+  // Rank by units sold in the [sales_from, sales_to) window: 'top' = best
+  // sellers first, 'bottom' = worst sellers first (zero-sales products included).
+  sales_order?: 'top' | 'bottom'
+  sales_from?: string
+  sales_to?: string
   page?: number
   limit?: number
 }
@@ -65,14 +71,29 @@ export class ProductService {
   constructor(private db: Database.Database) {}
 
   getAll(filters?: ProductFilters): Product[] {
+    // Optional sales-ranking join: units sold per product within the window.
+    // Its params come first because the join precedes the WHERE clause.
+    const params: unknown[] = []
+    let salesJoin = ''
+    if (filters?.sales_order) {
+      salesJoin = `LEFT JOIN (
+        SELECT ii.product_id, SUM(ii.quantity) AS qty
+        FROM invoice_items ii JOIN invoices i ON ii.invoice_id = i.id
+        WHERE i.status = 'completed'${filters.sales_from ? ' AND i.created_at >= ?' : ''}${filters.sales_to ? ' AND i.created_at < ?' : ''}
+        GROUP BY ii.product_id
+      ) sold ON sold.product_id = p.id`
+      if (filters.sales_from) params.push(filters.sales_from)
+      if (filters.sales_to) params.push(filters.sales_to)
+    }
+
     let query = `
       SELECT ${PRODUCT_FIELDS}, c.name as category_name, s.name as supplier_name
       FROM products p
       LEFT JOIN categories c ON p.category_id = c.id
       LEFT JOIN suppliers s ON p.supplier_id = s.id
+      ${salesJoin}
       WHERE 1=1
     `
-    const params: unknown[] = []
 
     if (filters?.active_only !== false) {
       query += ' AND p.is_active = 1'
@@ -90,13 +111,21 @@ export class ProductService {
       query += ' AND p.stock <= p.min_stock'
     } else if (filters?.stock_level === 'high') {
       query += ' AND p.stock > p.min_stock'
+    } else if (filters?.stock_level === 'out') {
+      query += ' AND p.stock <= 0'
     }
 
-    // "high" lists most-stocked first (DESC); "low"/default keeps least-first (ASC).
-    query +=
-      filters?.stock_level === 'high'
-        ? ' ORDER BY p.stock DESC, p.name ASC'
-        : ' ORDER BY p.stock ASC, p.name ASC'
+    if (filters?.sales_order === 'top') {
+      query += ' ORDER BY COALESCE(sold.qty, 0) DESC, p.name ASC'
+    } else if (filters?.sales_order === 'bottom') {
+      query += ' ORDER BY COALESCE(sold.qty, 0) ASC, p.name ASC'
+    } else {
+      // "high" lists most-stocked first (DESC); "low"/default keeps least-first (ASC).
+      query +=
+        filters?.stock_level === 'high'
+          ? ' ORDER BY p.stock DESC, p.name ASC'
+          : ' ORDER BY p.stock ASC, p.name ASC'
+    }
     const limit = filters?.limit ?? 20
     const page = filters?.page ?? 1
     query += ' LIMIT ? OFFSET ?'
@@ -116,6 +145,7 @@ export class ProductService {
     }
     if (filters?.stock_level === 'low') { query += ' AND p.stock <= p.min_stock' }
     else if (filters?.stock_level === 'high') { query += ' AND p.stock > p.min_stock' }
+    else if (filters?.stock_level === 'out') { query += ' AND p.stock <= 0' }
     return (this.db.prepare(query).get(...params) as { n: number }).n
   }
 

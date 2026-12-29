@@ -38,6 +38,16 @@ app.setPath(
     : join(homedir(), '.facturacion-pos')
 )
 
+// F11 toggles fullscreen on any window. Esc is intentionally NOT used (the app
+// opens fullscreen by default, so Esc stays free to close dialogs).
+function attachFullscreenToggle(win: BrowserWindow): void {
+  win.webContents.on('before-input-event', (_event, input) => {
+    if (input.type === 'keyDown' && input.key === 'F11') {
+      win.setFullScreen(!win.isFullScreen())
+    }
+  })
+}
+
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
     width: 1280,
@@ -45,6 +55,8 @@ function createWindow(): void {
     minWidth: 1024,
     minHeight: 700,
     show: false,
+    // Abrir en pantalla completa por defecto; F11 la alterna, Esc la sale.
+    fullscreen: true,
     autoHideMenuBar: true,
     icon: appIcon,
     webPreferences: {
@@ -52,6 +64,7 @@ function createWindow(): void {
       sandbox: false
     }
   })
+  attachFullscreenToggle(mainWindow)
 
   mainWindow.on('ready-to-show', () => {
     mainWindow.show()
@@ -73,6 +86,7 @@ function createPosWindow(): void {
   const posWindow = new BrowserWindow({
     width: 900,
     height: 700,
+    fullscreen: true,
     autoHideMenuBar: true,
     icon: appIcon,
     webPreferences: {
@@ -80,6 +94,7 @@ function createPosWindow(): void {
       sandbox: false
     }
   })
+  attachFullscreenToggle(posWindow)
 
   posWindow.webContents.setWindowOpenHandler((details) => {
     shell.openExternal(details.url)

@@ -12,7 +12,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { formatUSD, formatVES, formatCOP, convertCurrency } from '@/lib/currency'
-import { Plus, Search, Pencil, Trash2, Wallet, Eye, ChevronLeft, ChevronRight, DollarSign, CreditCard, ArrowRightLeft, Star, Ticket, BarChart3, Award, Gift, CalendarClock } from 'lucide-react'
+import { Plus, Search, Pencil, Trash2, Wallet, Eye, ChevronLeft, ChevronRight, DollarSign, CreditCard, ArrowRightLeft, Star, Ticket, BarChart3, Award, Gift, CalendarClock, List, Table2 } from 'lucide-react'
 import { format } from 'date-fns'
 import { useLoyalty } from '@/hooks/useLoyalty'
 import { useListKeyboardNav } from '@/hooks/use-list-keyboard-nav'
@@ -125,6 +125,22 @@ export default function CustomersPage(): JSX.Element {
   // Prórroga de pago (fecha hasta la cual el deudor no cuenta como crítico).
   const [graceUntil, setGraceUntil] = useState('')
   const [loading, setLoading] = useState(true)
+  // Vista de la lista: 'list' (por defecto) o 'compact' (tabla densa).
+  const [custView, setCustView] = useState<'list' | 'compact'>(() => {
+    try {
+      return localStorage.getItem('facturacion.customersView') === 'compact' ? 'compact' : 'list'
+    } catch {
+      return 'list'
+    }
+  })
+  function chooseCustView(v: 'list' | 'compact'): void {
+    setCustView(v)
+    try {
+      localStorage.setItem('facturacion.customersView', v)
+    } catch {
+      /* ignore */
+    }
+  }
 
   const { status: loyalty } = useLoyalty()
 
@@ -497,6 +513,26 @@ export default function CustomersPage(): JSX.Element {
             Por nivel
           </Button>
         )}
+        <div className="flex gap-1 rounded-lg border p-1">
+          <Button
+            size="icon"
+            className="h-8 w-8"
+            variant={custView === 'list' ? 'default' : 'ghost'}
+            onClick={() => chooseCustView('list')}
+            title="Vista de lista"
+          >
+            <List className="h-4 w-4" />
+          </Button>
+          <Button
+            size="icon"
+            className="h-8 w-8"
+            variant={custView === 'compact' ? 'default' : 'ghost'}
+            onClick={() => chooseCustView('compact')}
+            title="Vista compacta"
+          >
+            <Table2 className="h-4 w-4" />
+          </Button>
+        </div>
       </div>
 
       {(() => {
@@ -509,6 +545,114 @@ export default function CustomersPage(): JSX.Element {
             <>
               <div className="hidden landscape:block"><TableSkeleton rows={8} cols={7} /></div>
               <div className="landscape:hidden"><CardListSkeleton count={6} /></div>
+            </>
+          )
+        }
+        if (custView === 'compact') {
+          return (
+            <>
+              <div className="overflow-x-auto rounded-lg border">
+                <table className="w-full text-xs">
+                  <thead className="bg-muted/50">
+                    <tr>
+                      <th className="px-2 py-1.5 text-left font-medium">Nombre</th>
+                      <th className="px-2 py-1.5 text-left font-medium">RIF / Cedula</th>
+                      <th className="px-2 py-1.5 text-left font-medium">Telefono</th>
+                      {loyalty.enabled && (
+                        <th className="px-2 py-1.5 text-left font-medium">
+                          {loyalty.raffle_enabled ? 'Puntos / Rifa' : 'Puntos'}
+                        </th>
+                      )}
+                      <th className="px-2 py-1.5 text-left font-medium">Estado</th>
+                      <th className="px-2 py-1.5 text-left font-medium">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paged.map((c, i) => {
+                      const badge = getDebtBadge(c.id)
+                      return (
+                        <tr
+                          key={c.id}
+                          data-kbd-active={i === custActiveIndex}
+                          className={`border-t hover:bg-muted/30 ${i === custActiveIndex ? 'bg-accent' : ''}`}
+                        >
+                          <td className="px-2 py-1 font-medium">
+                            <div className="flex items-center gap-1.5">
+                              <span>{c.name}</span>
+                              {levelChip(c.id)}
+                            </div>
+                          </td>
+                          <td className="px-2 py-1">{c.id_rif || '-'}</td>
+                          <td className="px-2 py-1">{c.phone || '-'}</td>
+                          {loyalty.enabled && (
+                            <td className="px-2 py-1">
+                              <span className="inline-flex items-center gap-2">
+                                <span className="inline-flex items-center gap-1 font-medium">
+                                  <Star className="h-3 w-3 text-amber-500" />
+                                  {loyaltySummary[c.id]?.points ?? 0}
+                                </span>
+                                {loyalty.raffle_enabled && (
+                                  <span className="inline-flex items-center gap-1 text-muted-foreground">
+                                    <Ticket className="h-3 w-3" />
+                                    {loyaltySummary[c.id]?.entries ?? 0}
+                                  </span>
+                                )}
+                              </span>
+                            </td>
+                          )}
+                          <td className="px-2 py-1">
+                            <Badge variant={badge.variant} className={badge.className}>{badge.label}</Badge>
+                          </td>
+                          <td className="px-2 py-1">
+                            <div className="flex items-center gap-0.5">
+                              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setStatsCustomer({ id: c.id, name: c.name })} title="Estadisticas">
+                                <BarChart3 className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openDebt(c)} title="Ver deuda">
+                                <Wallet className="h-3.5 w-3.5" />
+                              </Button>
+                              {loyalty.enabled && (
+                                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openGrant(c)} title="Otorgar puntos / tickets">
+                                  <Gift className="h-3.5 w-3.5 text-fuchsia-600" />
+                                </Button>
+                              )}
+                              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(c)} title="Editar">
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleDelete(c.id)} title="Eliminar">
+                                <Trash2 className="h-3.5 w-3.5 text-red-500" />
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                    {paged.length === 0 && (
+                      <tr>
+                        <td colSpan={loyalty.enabled ? 6 : 5} className="p-8 text-center text-muted-foreground">
+                          {customers.length === 0 ? 'No hay clientes registrados.' : 'Sin resultados para el filtro seleccionado.'}
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              {filtered.length > CUSTOMER_PAGE_SIZE && (
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">
+                    Mostrando {Math.min((page - 1) * CUSTOMER_PAGE_SIZE + 1, filtered.length)}–{Math.min(page * CUSTOMER_PAGE_SIZE, filtered.length)} de {filtered.length} clientes
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <Button variant="outline" size="icon" onClick={() => setCustomerPage((p) => p - 1)} disabled={page <= 1}>
+                      <ChevronLeft className="h-4 w-4" />
+                    </Button>
+                    <span className="px-2 font-medium">{page} / {totalPages}</span>
+                    <Button variant="outline" size="icon" onClick={() => setCustomerPage((p) => p + 1)} disabled={page >= totalPages}>
+                      <ChevronRight className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </>
           )
         }

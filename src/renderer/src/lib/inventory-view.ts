@@ -12,7 +12,7 @@ export type InventoryView = 'list' | 'grid' | 'compact'
 
 const KEY = 'facturacion.inventoryView'
 const EVENT = 'facturacion:inventoryView'
-const DEFAULT: InventoryView = 'list'
+const DEFAULT: InventoryView = 'compact'
 
 const isValid = (v: unknown): v is InventoryView =>
   v === 'list' || v === 'grid' || v === 'compact'

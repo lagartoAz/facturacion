@@ -25,7 +25,7 @@ import { printRaffleTickets } from '@/lib/raffle-tickets'
 import type { ReceiptData } from '../../../shared/receipt'
 import { shareReceiptToWhatsApp } from '@/lib/whatsapp'
 import { isMobileApp } from '@/lib/product-image'
-import { TableSkeleton, CardListSkeleton } from '@/components/ui/skeleton'
+import { TableSkeleton } from '@/components/ui/skeleton'
 
 interface Invoice {
   id: number
@@ -589,216 +589,125 @@ export default function InvoicesPage(): JSX.Element {
       </div>
 
       {tab === 'invoices' && (loading && invoices.length === 0 ? (
-        <>
-          <div className="hidden landscape:block">
-            <TableSkeleton
-              rows={8}
-              cols={
-                7 +
-                (loyalty.enabled ? 1 : 0) +
-                (loyalty.enabled && loyalty.tickets_enabled && loyalty.raffle_enabled ? 1 : 0)
-              }
-            />
-          </div>
-          <div className="landscape:hidden">
-            <CardListSkeleton count={6} />
-          </div>
-        </>
+        <TableSkeleton
+          rows={10}
+          cols={
+            7 +
+            (loyalty.enabled ? 1 : 0) +
+            (loyalty.enabled && loyalty.tickets_enabled && loyalty.raffle_enabled ? 1 : 0)
+          }
+        />
       ) : (
-        <>
-          <div className="border rounded-lg overflow-x-auto hidden landscape:block">
-            <table className="w-full text-sm">
-              <thead className="bg-muted/50">
-                <tr>
-                  <th className="text-left p-3 font-medium">Factura</th>
-                  <th className="text-left p-3 font-medium">Fecha</th>
-                  <th className="text-left p-3 font-medium">Cliente</th>
-                  <th className="text-right p-3 font-medium">Total USD</th>
-                  <th className="text-center p-3 font-medium">Pago</th>
+        <div className="overflow-x-auto rounded-lg border">
+          <table className="w-full text-xs">
+            <thead className="bg-muted/50">
+              <tr>
+                <th className="px-2 py-1.5 text-left font-medium">Factura</th>
+                <th className="px-2 py-1.5 text-left font-medium">Fecha</th>
+                <th className="px-2 py-1.5 text-left font-medium">Cliente</th>
+                <th className="px-2 py-1.5 text-right font-medium">Total USD</th>
+                <th className="px-2 py-1.5 text-center font-medium">Pago</th>
+                {loyalty.enabled && (
+                  <th className="px-2 py-1.5 text-center font-medium">
+                    {loyalty.raffle_enabled ? 'Puntos / Cupos' : 'Puntos'}
+                  </th>
+                )}
+                {loyalty.enabled && loyalty.tickets_enabled && loyalty.raffle_enabled && (
+                  <th className="px-2 py-1.5 text-center font-medium">Tickets</th>
+                )}
+                <th className="px-2 py-1.5 text-center font-medium">Estado</th>
+                <th className="px-2 py-1.5 text-center font-medium">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {invoices.map((inv, i) => (
+                <tr
+                  key={inv.id}
+                  data-kbd-active={i === invActiveIndex}
+                  className={`border-t hover:bg-muted/30 ${i === invActiveIndex ? 'bg-accent' : ''}`}
+                >
+                  <td className="px-2 py-1 font-mono">{inv.invoice_number}</td>
+                  <td className="px-2 py-1">{format(new Date(inv.created_at), 'dd/MM/yyyy HH:mm')}</td>
+                  <td className="px-2 py-1">{inv.customer_name || 'Consumidor Final'}</td>
+                  <td className="px-2 py-1 text-right font-semibold">{formatUSD(inv.total_usd)}</td>
+                  <td className="px-2 py-1 text-center">{paymentLabels[inv.payment_method] || inv.payment_method}</td>
                   {loyalty.enabled && (
-                    <th className="text-center p-3 font-medium">
-                      {loyalty.raffle_enabled ? 'Puntos / Cupos' : 'Puntos'}
-                    </th>
+                    <td className="px-2 py-1 text-center">
+                      {(() => {
+                        const r = invoiceReward(inv.id)
+                        return (
+                          <span className="inline-flex items-center gap-2">
+                            <span className="inline-flex items-center gap-1">
+                              <Star className="h-3.5 w-3.5 text-amber-500" />
+                              {r.points}
+                            </span>
+                            {loyalty.raffle_enabled && (
+                              <span className="inline-flex items-center gap-1 text-muted-foreground">
+                                <Ticket className="h-3.5 w-3.5" />
+                                {r.entries}
+                              </span>
+                            )}
+                          </span>
+                        )
+                      })()}
+                    </td>
                   )}
                   {loyalty.enabled && loyalty.tickets_enabled && loyalty.raffle_enabled && (
-                    <th className="text-center p-3 font-medium">Tickets</th>
-                  )}
-                  <th className="text-center p-3 font-medium">Estado</th>
-                  <th className="text-center p-3 font-medium">Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {invoices.map((inv, i) => (
-                  <tr
-                    key={inv.id}
-                    data-kbd-active={i === invActiveIndex}
-                    className={`border-t hover:bg-muted/30 ${i === invActiveIndex ? 'bg-accent' : ''}`}
-                  >
-                    <td className="p-3 font-mono text-xs">{inv.invoice_number}</td>
-                    <td className="p-3">{format(new Date(inv.created_at), 'dd/MM/yyyy HH:mm')}</td>
-                    <td className="p-3">{inv.customer_name || 'Consumidor Final'}</td>
-                    <td className="p-3 text-right font-semibold">{formatUSD(inv.total_usd)}</td>
-                    <td className="p-3 text-center">{paymentLabels[inv.payment_method] || inv.payment_method}</td>
-                    {loyalty.enabled && (
-                      <td className="p-3 text-center">
-                        {(() => {
-                          const r = invoiceReward(inv.id)
-                          return (
-                            <span className="inline-flex items-center gap-2">
-                              <span className="inline-flex items-center gap-1">
-                                <Star className="h-3.5 w-3.5 text-amber-500" />
-                                {r.points}
-                              </span>
-                              {loyalty.raffle_enabled && (
-                                <span className="inline-flex items-center gap-1 text-muted-foreground">
-                                  <Ticket className="h-3.5 w-3.5" />
-                                  {r.entries}
-                                </span>
-                              )}
-                            </span>
-                          )
-                        })()}
-                      </td>
-                    )}
-                    {loyalty.enabled && loyalty.tickets_enabled && loyalty.raffle_enabled && (
-                      <td className="p-3 text-center">
-                        {ticketCount(inv.id) === 0 ? (
-                          <span className="text-xs text-muted-foreground">—</span>
-                        ) : ticketsPrinted.has(inv.id) ? (
-                          <span className="inline-flex items-center gap-1 text-xs text-green-600">
-                            <Ticket className="h-3.5 w-3.5" />
-                            Impresos
-                          </span>
-                        ) : (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="gap-1"
-                            onClick={() => printTickets(inv.id)}
-                          >
-                            <Printer className="h-3.5 w-3.5" />
-                            Imprimir ({ticketCount(inv.id)})
-                          </Button>
-                        )}
-                      </td>
-                    )}
-                    <td className="p-3 text-center">
-                      <Badge variant={inv.status === 'completed' ? 'default' : 'destructive'}>
-                        {inv.status === 'completed' ? 'Completada' : 'Anulada'}
-                      </Badge>
-                    </td>
-                    <td className="p-3 text-center">
-                      {inv.notes && (
-                        <Button variant="ghost" size="icon" title="Ver nota" onClick={() => setNoteView(inv.notes)}>
-                          <StickyNote className="h-4 w-4 text-primary" />
+                    <td className="px-2 py-1 text-center">
+                      {ticketCount(inv.id) === 0 ? (
+                        <span className="text-muted-foreground">—</span>
+                      ) : ticketsPrinted.has(inv.id) ? (
+                        <span className="inline-flex items-center gap-1 text-green-600">
+                          <Ticket className="h-3.5 w-3.5" />
+                          Impresos
+                        </span>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="gap-1"
+                          onClick={() => printTickets(inv.id)}
+                        >
+                          <Printer className="h-3.5 w-3.5" />
+                          Imprimir ({ticketCount(inv.id)})
                         </Button>
                       )}
-                      <Button variant="ghost" size="icon" onClick={() => viewInvoice(inv.id)}>
-                        <Eye className="h-4 w-4" />
-                      </Button>
                     </td>
-                  </tr>
-                ))}
-                {invoices.length === 0 && (
-                  <tr>
-                    <td
-                      colSpan={
-                        7 +
-                        (loyalty.enabled ? 1 : 0) +
-                        (loyalty.enabled && loyalty.tickets_enabled && loyalty.raffle_enabled ? 1 : 0)
-                      }
-                      className="p-8 text-center text-muted-foreground"
-                    >
-                      No hay facturas en el periodo seleccionado.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-          <div className="landscape:hidden space-y-2">
-            {invoices.map((inv, i) => (
-              <div
-                key={inv.id}
-                data-kbd-active={i === invActiveIndex}
-                className={`border rounded-lg p-3 space-y-2 ${i === invActiveIndex ? 'bg-accent' : ''}`}
-              >
-                <div className="flex justify-between items-start gap-2">
-                  <span className="font-medium font-mono text-xs">{inv.invoice_number}</span>
-                  <span className="font-semibold">{formatUSD(inv.total_usd)}</span>
-                </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted-foreground">Fecha</span>
-                  <span className="font-medium text-foreground">{format(new Date(inv.created_at), 'dd/MM/yyyy HH:mm')}</span>
-                </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted-foreground">Cliente</span>
-                  <span className="font-medium text-foreground">{inv.customer_name || 'Consumidor Final'}</span>
-                </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted-foreground">Pago</span>
-                  <span className="font-medium text-foreground">{paymentLabels[inv.payment_method] || inv.payment_method}</span>
-                </div>
-                {loyalty.enabled && (
-                  <div className="flex justify-between text-xs items-center">
-                    <span className="text-muted-foreground">
-                      {loyalty.raffle_enabled ? 'Puntos / Cupos' : 'Puntos'}
-                    </span>
-                    <span className="inline-flex items-center gap-2 font-medium text-foreground">
-                      <span className="inline-flex items-center gap-1">
-                        <Star className="h-3.5 w-3.5 text-amber-500" />
-                        {invoiceReward(inv.id).points}
-                      </span>
-                      {loyalty.raffle_enabled && (
-                        <span className="inline-flex items-center gap-1 text-muted-foreground">
-                          <Ticket className="h-3.5 w-3.5" />
-                          {invoiceReward(inv.id).entries}
-                        </span>
-                      )}
-                    </span>
-                  </div>
-                )}
-                {loyalty.enabled && loyalty.tickets_enabled && loyalty.raffle_enabled && ticketCount(inv.id) > 0 && (
-                  <div className="flex justify-between text-xs items-center">
-                    <span className="text-muted-foreground">Tickets rifa</span>
-                    {ticketsPrinted.has(inv.id) ? (
-                      <span className="inline-flex items-center gap-1 text-green-600">
-                        <Ticket className="h-3.5 w-3.5" />
-                        Impresos
-                      </span>
-                    ) : (
-                      <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => printTickets(inv.id)}>
-                        <Printer className="h-3.5 w-3.5" />
-                        Imprimir ({ticketCount(inv.id)})
+                  )}
+                  <td className="px-2 py-1 text-center">
+                    <Badge variant={inv.status === 'completed' ? 'default' : 'destructive'}>
+                      {inv.status === 'completed' ? 'Completada' : 'Anulada'}
+                    </Badge>
+                  </td>
+                  <td className="px-2 py-1 text-center">
+                    {inv.notes && (
+                      <Button variant="ghost" size="icon" title="Ver nota" onClick={() => setNoteView(inv.notes)}>
+                        <StickyNote className="h-4 w-4 text-primary" />
                       </Button>
                     )}
-                  </div>
-                )}
-                <div className="flex justify-between text-xs items-center">
-                  <span className="text-muted-foreground">Estado</span>
-                  <Badge variant={inv.status === 'completed' ? 'default' : 'destructive'}>
-                    {inv.status === 'completed' ? 'Completada' : 'Anulada'}
-                  </Badge>
-                </div>
-                <div className="flex justify-end gap-1 pt-1 border-t">
-                  {inv.notes && (
-                    <Button variant="ghost" size="icon" title="Ver nota" onClick={() => setNoteView(inv.notes)}>
-                      <StickyNote className="h-4 w-4 text-primary" />
+                    <Button variant="ghost" size="icon" onClick={() => viewInvoice(inv.id)}>
+                      <Eye className="h-4 w-4" />
                     </Button>
-                  )}
-                  <Button variant="ghost" size="icon" onClick={() => viewInvoice(inv.id)}>
-                    <Eye className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-            ))}
-            {invoices.length === 0 && (
-              <div className="p-8 text-center text-muted-foreground text-sm">
-                No hay facturas en el periodo seleccionado.
-              </div>
-            )}
-          </div>
-        </>
+                  </td>
+                </tr>
+              ))}
+              {invoices.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={
+                      7 +
+                      (loyalty.enabled ? 1 : 0) +
+                      (loyalty.enabled && loyalty.tickets_enabled && loyalty.raffle_enabled ? 1 : 0)
+                    }
+                    className="p-8 text-center text-muted-foreground"
+                  >
+                    No hay facturas en el periodo seleccionado.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       ))}
 
       {tab === 'invoices' && invoiceTotal > PAGE_SIZE && (
@@ -831,203 +740,108 @@ export default function InvoicesPage(): JSX.Element {
       )}
 
       {tab === 'quotes' && (loading && quotes.length === 0 ? (
-        <>
-          <div className="hidden landscape:block">
-            <TableSkeleton rows={8} cols={5} />
-          </div>
-          <div className="landscape:hidden">
-            <CardListSkeleton count={6} />
-          </div>
-        </>
+        <TableSkeleton rows={10} cols={5} />
       ) : (
-        <>
-          <div className="border rounded-lg overflow-x-auto hidden landscape:block">
-            <table className="w-full text-sm">
-              <thead className="bg-muted/50">
-                <tr>
-                  <th className="text-left p-3 font-medium">Presupuesto</th>
-                  <th className="text-left p-3 font-medium">Fecha</th>
-                  <th className="text-left p-3 font-medium">Cliente</th>
-                  <th className="text-right p-3 font-medium">Total USD</th>
-                  <th className="text-center p-3 font-medium">Acciones</th>
+        <div className="overflow-x-auto rounded-lg border">
+          <table className="w-full text-xs">
+            <thead className="bg-muted/50">
+              <tr>
+                <th className="px-2 py-1.5 text-left font-medium">Presupuesto</th>
+                <th className="px-2 py-1.5 text-left font-medium">Fecha</th>
+                <th className="px-2 py-1.5 text-left font-medium">Cliente</th>
+                <th className="px-2 py-1.5 text-right font-medium">Total USD</th>
+                <th className="px-2 py-1.5 text-center font-medium">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {quotes.map((q) => (
+                <tr key={q.id} className="border-t hover:bg-muted/30">
+                  <td className="px-2 py-1 font-mono">{q.quote_number}</td>
+                  <td className="px-2 py-1">{format(new Date(q.created_at), 'dd/MM/yyyy HH:mm')}</td>
+                  <td className="px-2 py-1">{q.customer_name || 'Sin cliente'}</td>
+                  <td className="px-2 py-1 text-right font-semibold">{formatUSD(q.total_usd)}</td>
+                  <td className="px-2 py-1">
+                    <div className="flex gap-1 justify-center">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        title="Ver detalle"
+                        onClick={() => viewQuote(q.id)}
+                      >
+                        <Eye className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        title="Pasar al carrito"
+                        onClick={() => convertQuoteToCart(q.id)}
+                      >
+                        <ShoppingCart className="h-4 w-4 text-blue-500" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        title="Eliminar"
+                        onClick={() => deleteQuote(q.id)}
+                      >
+                        <Trash2 className="h-4 w-4 text-red-500" />
+                      </Button>
+                    </div>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {quotes.map((q) => (
-                  <tr key={q.id} className="border-t hover:bg-muted/30">
-                    <td className="p-3 font-mono text-xs">{q.quote_number}</td>
-                    <td className="p-3">{format(new Date(q.created_at), 'dd/MM/yyyy HH:mm')}</td>
-                    <td className="p-3">{q.customer_name || 'Sin cliente'}</td>
-                    <td className="p-3 text-right font-semibold">{formatUSD(q.total_usd)}</td>
-                    <td className="p-3">
-                      <div className="flex gap-1 justify-center">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          title="Ver detalle"
-                          onClick={() => viewQuote(q.id)}
-                        >
-                          <Eye className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          title="Pasar al carrito"
-                          onClick={() => convertQuoteToCart(q.id)}
-                        >
-                          <ShoppingCart className="h-4 w-4 text-blue-500" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          title="Eliminar"
-                          onClick={() => deleteQuote(q.id)}
-                        >
-                          <Trash2 className="h-4 w-4 text-red-500" />
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-                {quotes.length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="p-8 text-center text-muted-foreground">
-                      No hay presupuestos en el periodo seleccionado.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-          <div className="landscape:hidden space-y-2">
-            {quotes.map((q) => (
-              <div key={q.id} className="border rounded-lg p-3 space-y-2">
-                <div className="flex justify-between items-start gap-2">
-                  <span className="font-medium font-mono text-xs">{q.quote_number}</span>
-                  <span className="font-semibold">{formatUSD(q.total_usd)}</span>
-                </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted-foreground">Fecha</span>
-                  <span className="font-medium text-foreground">{format(new Date(q.created_at), 'dd/MM/yyyy HH:mm')}</span>
-                </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted-foreground">Cliente</span>
-                  <span className="font-medium text-foreground">{q.customer_name || 'Sin cliente'}</span>
-                </div>
-                <div className="flex justify-end gap-1 pt-1 border-t">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    title="Ver detalle"
-                    onClick={() => viewQuote(q.id)}
-                  >
-                    <Eye className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    title="Pasar al carrito"
-                    onClick={() => convertQuoteToCart(q.id)}
-                  >
-                    <ShoppingCart className="h-4 w-4 text-blue-500" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    title="Eliminar"
-                    onClick={() => deleteQuote(q.id)}
-                  >
-                    <Trash2 className="h-4 w-4 text-red-500" />
-                  </Button>
-                </div>
-              </div>
-            ))}
-            {quotes.length === 0 && (
-              <div className="p-8 text-center text-muted-foreground text-sm">
-                No hay presupuestos en el periodo seleccionado.
-              </div>
-            )}
-          </div>
-        </>
+              ))}
+              {quotes.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="p-8 text-center text-muted-foreground">
+                    No hay presupuestos en el periodo seleccionado.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       ))}
 
       {tab === 'intakes' && (loading && intakes.length === 0 ? (
-        <>
-          <div className="hidden landscape:block">
-            <TableSkeleton rows={8} cols={6} />
-          </div>
-          <div className="landscape:hidden">
-            <CardListSkeleton count={6} />
-          </div>
-        </>
+        <TableSkeleton rows={10} cols={6} />
       ) : (
-        <>
-          <div className="border rounded-lg overflow-x-auto hidden landscape:block">
-            <table className="w-full text-sm">
-              <thead className="bg-muted/50">
-                <tr>
-                  <th className="text-left p-3 font-medium">Fecha</th>
-                  <th className="text-left p-3 font-medium">Referencia</th>
-                  <th className="text-left p-3 font-medium">Proveedor</th>
-                  <th className="text-right p-3 font-medium">Productos</th>
-                  <th className="text-right p-3 font-medium">Capital USD</th>
-                  <th className="text-center p-3 font-medium">Acciones</th>
+        <div className="overflow-x-auto rounded-lg border">
+          <table className="w-full text-xs">
+            <thead className="bg-muted/50">
+              <tr>
+                <th className="px-2 py-1.5 text-left font-medium">Fecha</th>
+                <th className="px-2 py-1.5 text-left font-medium">Referencia</th>
+                <th className="px-2 py-1.5 text-left font-medium">Proveedor</th>
+                <th className="px-2 py-1.5 text-right font-medium">Productos</th>
+                <th className="px-2 py-1.5 text-right font-medium">Capital USD</th>
+                <th className="px-2 py-1.5 text-center font-medium">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {intakes.map((p) => (
+                <tr key={p.id} className="border-t hover:bg-muted/30">
+                  <td className="px-2 py-1">{format(new Date(p.created_at), 'dd/MM/yyyy HH:mm')}</td>
+                  <td className="px-2 py-1">{p.reference || '—'}</td>
+                  <td className="px-2 py-1">{p.supplier_name || 'Sin proveedor'}</td>
+                  <td className="px-2 py-1 text-right font-semibold">{p.total_items}</td>
+                  <td className="px-2 py-1 text-right">{p.total_cost > 0 ? formatUSD(p.total_cost) : '—'}</td>
+                  <td className="px-2 py-1 text-center">
+                    <Button variant="ghost" size="icon" onClick={() => viewIntake(p.id)}>
+                      <Eye className="h-4 w-4" />
+                    </Button>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {intakes.map((p) => (
-                  <tr key={p.id} className="border-t hover:bg-muted/30">
-                    <td className="p-3">{format(new Date(p.created_at), 'dd/MM/yyyy HH:mm')}</td>
-                    <td className="p-3">{p.reference || '—'}</td>
-                    <td className="p-3">{p.supplier_name || 'Sin proveedor'}</td>
-                    <td className="p-3 text-right font-semibold">{p.total_items}</td>
-                    <td className="p-3 text-right">{p.total_cost > 0 ? formatUSD(p.total_cost) : '—'}</td>
-                    <td className="p-3 text-center">
-                      <Button variant="ghost" size="icon" onClick={() => viewIntake(p.id)}>
-                        <Eye className="h-4 w-4" />
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-                {intakes.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="p-8 text-center text-muted-foreground">
-                      No hay ingresos en el periodo seleccionado.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-          <div className="landscape:hidden space-y-2">
-            {intakes.map((p) => (
-              <div key={p.id} className="border rounded-lg p-3 space-y-2">
-                <div className="flex justify-between items-start gap-2">
-                  <span className="font-medium">{format(new Date(p.created_at), 'dd/MM/yyyy HH:mm')}</span>
-                  <span className="font-semibold">{p.total_items} prod.</span>
-                </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted-foreground">Referencia</span>
-                  <span className="font-medium text-foreground">{p.reference || '—'}</span>
-                </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted-foreground">Capital</span>
-                  <span className="font-medium text-foreground">{p.total_cost > 0 ? formatUSD(p.total_cost) : '—'}</span>
-                </div>
-                <div className="flex justify-end gap-1 pt-1 border-t">
-                  <Button variant="ghost" size="icon" onClick={() => viewIntake(p.id)}>
-                    <Eye className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-            ))}
-            {intakes.length === 0 && (
-              <div className="p-8 text-center text-muted-foreground text-sm">
-                No hay ingresos en el periodo seleccionado.
-              </div>
-            )}
-          </div>
-        </>
+              ))}
+              {intakes.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="p-8 text-center text-muted-foreground">
+                    No hay ingresos en el periodo seleccionado.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       ))}
 
       {tab === 'intakes' && intakeTotal > PAGE_SIZE && (

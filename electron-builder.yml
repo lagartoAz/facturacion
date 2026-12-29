@@ -1,5 +1,5 @@
 appId: com.facturacion
-productName: Facturacion POS
+productName: Inventario POS
 directories:
   buildResources: resources
   output: dist

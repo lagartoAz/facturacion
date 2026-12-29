@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { isMobileApp } from '@/lib/product-image'
 import { AppSidebar, navItems } from './AppSidebar'
 import { RemoteActivityToaster } from '@/components/RemoteActivityToaster'
+import CommandPalette from '@/components/CommandPalette'
 
 function matchesShortcut(e: KeyboardEvent, combo: string): boolean {
   if (!combo) return false
@@ -41,7 +42,7 @@ export function MainLayout(): JSX.Element {
       .filter((n) => n.to !== '/' && location.pathname.startsWith(n.to))
       .sort((a, b) => b.to.length - a.to.length)[0]
   const HeaderIcon = currentNav?.icon ?? ShoppingCart
-  const headerTitle = currentNav?.label ?? 'NOTAS'
+  const headerTitle = currentNav?.label ?? 'Inventario POS'
 
   // Close the drawer whenever the route changes (e.g. tapping a nav item).
   useEffect(() => {
@@ -143,6 +144,9 @@ export function MainLayout(): JSX.Element {
 
       {/* Toasts for sales/intakes made from remote terminals (primary only). */}
       <RemoteActivityToaster />
+
+      {/* Paleta de comandos global (Ctrl/Cmd+K) para navegar sin mouse. */}
+      <CommandPalette />
     </div>
   )
 }

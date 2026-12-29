@@ -90,4 +90,18 @@
   #root {
     height: 100vh;
   }
+
+  /* Anillo de foco visible en todo elemento enfocable por teclado, para poder
+     recorrer la app con Tab/flechas sin usar el mouse. Solo aparece con teclado
+     (:focus-visible), no al hacer clic. */
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  /* Fila resaltada por la navegación de listas con teclado (↑/↓). */
+  [data-kbd-active='true'] {
+    @apply bg-accent;
+  }
 }

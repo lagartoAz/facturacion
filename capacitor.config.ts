@@ -12,7 +12,7 @@ import type { CapacitorConfig } from '@capacitor/cli'
 // android:inventory build script). cap sync writes these into strings.xml.
 const config: CapacitorConfig = {
   appId: process.env.APP_ID ?? 'com.facturacion.acceso',
-  appName: process.env.APP_NAME ?? 'Facturacion Acceso',
+  appName: process.env.APP_NAME ?? 'Inventario POS Acceso',
   webDir: 'out/renderer',
   server: {
     androidScheme: 'http',

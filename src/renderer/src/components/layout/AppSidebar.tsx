@@ -90,7 +90,7 @@ export function AppSidebar({ drawerOpen = false, onNavigate }: AppSidebarProps):
             collapsed && 'landscape:hidden'
           )}
         >
-          NOTAS
+          Inventario POS
         </span>
         {/* Collapse toggle is desktop/landscape only — the drawer has no need for it. */}
         <button

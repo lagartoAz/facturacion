@@ -356,6 +356,29 @@ export default function PosPage(): JSX.Element {
     return () => document.removeEventListener('keydown', handleGlobalSpace)
   }, [mobile])
 
+  // Atajos de venta rápida (escritorio): "/" enfoca la búsqueda; F12 abre el
+  // cobro cuando hay items. Enter/Tab dentro del diálogo confirman el pago.
+  useEffect(() => {
+    if (mobile) return
+    const onKey = (e: KeyboardEvent): void => {
+      const t = e.target as HTMLElement
+      const typing =
+        t.tagName === 'INPUT' ||
+        t.tagName === 'TEXTAREA' ||
+        t.tagName === 'SELECT' ||
+        t.isContentEditable
+      if (e.key === '/' && !typing) {
+        e.preventDefault()
+        barcodeInputRef.current?.focus()
+      } else if (e.key === 'F12' && cart.length > 0 && !paymentDialogOpen) {
+        e.preventDefault()
+        setPaymentDialogOpen(true)
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [mobile, cart.length, paymentDialogOpen])
+
   async function loadInitialData(): Promise<void> {
     const [ratesData, customersData, pendingCartsData, settings, overdue, sectorsData] =
       await Promise.all([
@@ -392,11 +415,6 @@ export default function PosPage(): JSX.Element {
     if (currency === 'USD') return usd
     return usd * getRate(currency)
   }
-  const mixAssignedUsd = mixedLines.reduce(
-    (s, l) => s + mixToUsd(parseFloat(l.amount) || 0, l.currency),
-    0
-  )
-  const mixRemainingUsd = total - mixAssignedUsd
 
   const addMixLine = (method: MixMethod = 'cash', currency: MixCurrency = 'USD'): void =>
     setMixedLines((lines) => [...lines, { id: ++mixLineSeq.current, method, currency, amount: '' }])
@@ -805,6 +823,14 @@ export default function PosPage(): JSX.Element {
   // `total` is the amount actually due (after discounts); the rest of the POS
   // keeps using it for payments, equivalents and the mixed-payment check.
   const total = Math.max(0, subtotal - totalDiscount)
+
+  // Pago mixto: total asignado (en USD) y lo que falta. Se calculan aquí, después
+  // de `total`, porque `mixRemainingUsd` depende de él.
+  const mixAssignedUsd = mixedLines.reduce(
+    (s, l) => s + mixToUsd(parseFloat(l.amount) || 0, l.currency),
+    0
+  )
+  const mixRemainingUsd = total - mixAssignedUsd
 
   async function handleConfirmPayment(): Promise<void> {
     if (paymentMethod === 'credit' && !selectedCustomerId) {

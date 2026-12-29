@@ -11,7 +11,8 @@ import {
 import { Separator } from '@/components/ui/separator'
 import { formatUSD } from '@/lib/currency'
 import { ProductThumb } from '@/components/ProductThumb'
-import { Plus, Search, Pencil, ToggleLeft, ToggleRight, BarChart3, ChevronLeft, ChevronRight, PackagePlus, Star, List, LayoutGrid, Table2 } from 'lucide-react'
+import { Plus, Search, Pencil, ToggleLeft, ToggleRight, BarChart3, ChevronLeft, ChevronRight, PackagePlus, Star, List, LayoutGrid, Table2, Filter } from 'lucide-react'
+import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { useLoyalty } from '@/hooks/useLoyalty'
 import { useListKeyboardNav } from '@/hooks/use-list-keyboard-nav'
 import { TableSkeleton, CardListSkeleton, GridSkeleton } from '@/components/ui/skeleton'
@@ -57,6 +58,42 @@ interface ProductStats {
 
 const PRODUCT_PAGE_SIZE = 20
 
+type SalesFilter = 'none' | 'top-2m' | 'top-year' | 'bottom-2m' | 'bottom-year'
+
+const SALES_FILTER_OPTS: { value: SalesFilter; label: string }[] = [
+  { value: 'none', label: 'Sin orden de ventas' },
+  { value: 'top-2m', label: 'Más vendidos (2 meses)' },
+  { value: 'top-year', label: 'Más vendidos (año)' },
+  { value: 'bottom-2m', label: 'Menos vendidos (2 meses)' },
+  { value: 'bottom-year', label: 'Menos vendidos (año)' }
+]
+
+// Local-time 'YYYY-MM-DD 00:00:00' for `daysAgo` days ago (matches how invoices
+// store created_at, so a string >= comparison works).
+function daysAgoStr(days: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() - days)
+  const p = (n: number): string => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} 00:00:00`
+}
+
+function salesParamsFor(
+  f: SalesFilter
+): { sales_order?: 'top' | 'bottom'; sales_from?: string } {
+  switch (f) {
+    case 'top-2m':
+      return { sales_order: 'top', sales_from: daysAgoStr(60) }
+    case 'top-year':
+      return { sales_order: 'top', sales_from: daysAgoStr(365) }
+    case 'bottom-2m':
+      return { sales_order: 'bottom', sales_from: daysAgoStr(60) }
+    case 'bottom-year':
+      return { sales_order: 'bottom', sales_from: daysAgoStr(365) }
+    default:
+      return {}
+  }
+}
+
 export default function ProductsPage(): JSX.Element {
   const { status: loyalty } = useLoyalty()
   const [productPoints, setProductPoints] = useState<Record<number, number>>({})
@@ -65,7 +102,11 @@ export default function ProductsPage(): JSX.Element {
   const [productPage, setProductPage] = useState(1)
   const [inventoryTotals, setInventoryTotals] = useState({ total_units: 0, total_invested: 0 })
   const [search, setSearch] = useState('')
-  const [stockFilter, setStockFilter] = useState<'all' | 'low' | 'high'>('all')
+  const [stockFilter, setStockFilter] = useState<'all' | 'low' | 'high' | 'out'>('all')
+  const [categoryFilter, setCategoryFilter] = useState<number | null>(null)
+  const [salesFilter, setSalesFilter] = useState<SalesFilter>('none')
+  const [categories, setCategories] = useState<{ id: number; name: string }[]>([])
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingProduct, setEditingProduct] = useState<ProductForForm | null>(null)
   const [statsDialogOpen, setStatsDialogOpen] = useState(false)
@@ -82,7 +123,9 @@ export default function ProductsPage(): JSX.Element {
       const baseFilters = {
         search: search || undefined,
         active_only: false,
-        stock_level: stockFilter === 'all' ? undefined : stockFilter
+        category_id: categoryFilter ?? undefined,
+        stock_level: stockFilter === 'all' ? undefined : stockFilter,
+        ...salesParamsFor(salesFilter)
       }
       const [data, total, totals] = await Promise.all([
         window.api.getProducts({ ...baseFilters, page: productPage, limit: PRODUCT_PAGE_SIZE }),
@@ -102,11 +145,15 @@ export default function ProductsPage(): JSX.Element {
     } finally {
       setLoading(false)
     }
-  }, [search, stockFilter, productPage, loyalty.enabled])
+  }, [search, stockFilter, categoryFilter, salesFilter, productPage, loyalty.enabled])
+
+  useEffect(() => {
+    window.api.getCategories().then((c) => setCategories((c as { id: number; name: string }[]) ?? []))
+  }, [])
 
   useEffect(() => {
     setProductPage(1)
-  }, [search, stockFilter])
+  }, [search, stockFilter, categoryFilter, salesFilter])
 
   useEffect(() => {
     loadProducts()
@@ -117,7 +164,7 @@ export default function ProductsPage(): JSX.Element {
     const p = products[i]
     if (p) openEditDialog(p)
   })
-  useEffect(() => setActiveIndex(-1), [productPage, search, stockFilter, setActiveIndex])
+  useEffect(() => setActiveIndex(-1), [productPage, search, stockFilter, categoryFilter, salesFilter, setActiveIndex])
 
   function openNewDialog(): void {
     setEditingProduct(null)
@@ -141,6 +188,11 @@ export default function ProductsPage(): JSX.Element {
     const data = await window.api.getProductStats(p.id)
     setStats(data)
   }
+
+  const activeFilterCount =
+    (categoryFilter != null ? 1 : 0) +
+    (stockFilter !== 'all' ? 1 : 0) +
+    (salesFilter !== 'none' ? 1 : 0)
 
   return (
     <div className="p-4 landscape:p-6 space-y-4">
@@ -168,22 +220,82 @@ export default function ProductsPage(): JSX.Element {
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
-        <div className="flex gap-1 rounded-lg border p-1">
-          {([
-            ['all',  'Todos'],
-            ['low',  'Stock bajo'],
-            ['high', 'Stock alto'],
-          ] as ['all' | 'low' | 'high', string][]).map(([val, label]) => (
-            <Button
-              key={val}
-              size="sm"
-              variant={stockFilter === val ? 'default' : 'ghost'}
-              onClick={() => setStockFilter(val)}
-            >
-              {label}
+        <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
+          <PopoverTrigger asChild>
+            <Button variant="outline" size="sm">
+              <Filter className="mr-2 h-4 w-4" />
+              Filtros
+              {activeFilterCount > 0 && (
+                <span className="ml-2 rounded-full bg-primary px-1.5 text-xs text-primary-foreground">
+                  {activeFilterCount}
+                </span>
+              )}
             </Button>
-          ))}
-        </div>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-72 space-y-3">
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Categoría</label>
+              <select
+                value={categoryFilter ?? ''}
+                onChange={(e) => setCategoryFilter(e.target.value ? Number(e.target.value) : null)}
+                className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm"
+              >
+                <option value="">Todas las categorías</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Estado de stock</label>
+              <div className="mt-1 grid grid-cols-2 gap-1">
+                {([
+                  ['all', 'Todos'],
+                  ['low', 'Escasos'],
+                  ['out', 'Agotados'],
+                  ['high', 'Stock alto'],
+                ] as ['all' | 'low' | 'high' | 'out', string][]).map(([val, label]) => (
+                  <Button
+                    key={val}
+                    size="sm"
+                    variant={stockFilter === val ? 'default' : 'outline'}
+                    onClick={() => setStockFilter(val)}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Ordenar por ventas</label>
+              <div className="mt-1 space-y-1">
+                {SALES_FILTER_OPTS.map((o) => (
+                  <Button
+                    key={o.value}
+                    size="sm"
+                    variant={salesFilter === o.value ? 'default' : 'ghost'}
+                    className="w-full justify-start"
+                    onClick={() => setSalesFilter(o.value)}
+                  >
+                    {o.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full"
+              onClick={() => {
+                setCategoryFilter(null)
+                setStockFilter('all')
+                setSalesFilter('none')
+              }}
+            >
+              Limpiar filtros
+            </Button>
+          </PopoverContent>
+        </Popover>
         <div className="flex items-center gap-4 text-sm text-muted-foreground">
           <span><strong className="text-foreground">{productTotal}</strong> productos</span>
           <span><strong className="text-foreground">{inventoryTotals.total_units}</strong> unidades</span>
