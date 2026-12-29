@@ -17,6 +17,7 @@ import {
 } from 'recharts'
 import { TrendingUp, FileText, DollarSign, List, Trophy, Star } from 'lucide-react'
 import { useLoyalty } from '@/hooks/useLoyalty'
+import { StatCardsSkeleton, ChartSkeleton } from '@/components/ui/skeleton'
 
 interface DailySale {
   day: string
@@ -73,6 +74,7 @@ export default function ReportsPage(): JSX.Element {
   // roja (pendiente) baja y la verde sube a medida que se cobran.
   const [showPaidDebts, setShowPaidDebts] = useState(true)
   const [viewMode, setViewMode] = useState<'money' | 'points'>('money')
+  const [loading, setLoading] = useState(true)
   const [summary, setSummary] = useState<Summary>({
     total_revenue: 0,
     total_invoices: 0,
@@ -102,6 +104,8 @@ export default function ReportsPage(): JSX.Element {
   const chartMode: 'hour' | 'month' | 'day' = isSingleDay ? 'hour' : isYear ? 'month' : 'day'
 
   async function loadData(): Promise<void> {
+    setLoading(true)
+    try {
     const limit = showAllProducts ? 99999 : 10
     // Rolling 12-month window ending this month, for the monthly chart.
     const monthFrom = format(startOfMonth(subMonths(new Date(), 11)), 'yyyy-MM-dd')
@@ -144,6 +148,9 @@ export default function ReportsPage(): JSX.Element {
     setDailyDebts(debtsDay as DailySale[])
     setHourlyDebts(debtsHour as HourlySale[])
     setMonthlyDebts(debtsMonth as MonthlySale[])
+    } finally {
+      setLoading(false)
+    }
   }
 
   // Lookup maps: how many *unpaid* debts (and, separately, settled ones) sit in
@@ -343,6 +350,14 @@ export default function ReportsPage(): JSX.Element {
         </Button>
       </div>
 
+      {loading ? (
+        <div className="space-y-6">
+          <StatCardsSkeleton count={3} />
+          <ChartSkeleton />
+          <ChartSkeleton />
+        </div>
+      ) : (
+      <>
       {/* Summary cards */}
       <div className="grid grid-cols-1 landscape:grid-cols-3 gap-4">
         <Card>
@@ -667,6 +682,8 @@ export default function ReportsPage(): JSX.Element {
           )}
         </CardContent>
       </Card>
+      </>
+      )}
     </div>
   )
 }

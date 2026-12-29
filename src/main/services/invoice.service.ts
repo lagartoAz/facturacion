@@ -12,7 +12,12 @@ export interface InvoiceItem {
 
 export interface PaymentSplit {
   method: string
+  /** USD-equivalent of this line — the authoritative figure for totals. */
   amount: number
+  /** Currency the money was actually received in ('USD' | 'VES' | 'COP'). */
+  currency?: string
+  /** Amount in `currency` (what the customer handed over in that money). */
+  amount_native?: number
 }
 
 export interface CreateInvoiceDTO {
@@ -172,15 +177,28 @@ export class InvoiceService {
         }
       }
 
-      // Insert payment splits for mixed payments
+      // Insert payment splits for mixed payments. The renderer sends each line's
+      // amount in its own currency (`amount` + `currency`); here we also store the
+      // USD-equivalent so totals stay consistent with the rest of the app.
       if (data.paymentMethod === 'mixed' && data.payments) {
         const insertPayment = this.db.prepare(
-          'INSERT INTO invoice_payments (invoice_id, method, amount) VALUES (?, ?, ?)'
+          'INSERT INTO invoice_payments (invoice_id, method, amount, currency, amount_native) VALUES (?, ?, ?, ?, ?)'
         )
         for (const payment of data.payments) {
-          if (payment.amount > 0) {
-            insertPayment.run(invoiceId, payment.method, payment.amount)
-          }
+          const currency = payment.currency || 'USD'
+          const native = payment.amount
+          if (!(native > 0)) continue
+          const usd =
+            currency === 'VES'
+              ? rateVes
+                ? native / rateVes
+                : 0
+              : currency === 'COP'
+                ? rateCop
+                  ? native / rateCop
+                  : 0
+                : native
+          insertPayment.run(invoiceId, payment.method, usd, currency, native)
         }
       }
 
@@ -271,7 +289,7 @@ export class InvoiceService {
         .all(id) as InvoiceItemRow[]
       if (invoice.payment_method === 'mixed') {
         invoice.payments = this.db
-          .prepare('SELECT method, amount FROM invoice_payments WHERE invoice_id = ?')
+          .prepare('SELECT method, amount, currency, amount_native FROM invoice_payments WHERE invoice_id = ?')
           .all(id) as PaymentSplit[]
       }
     }

@@ -48,6 +48,13 @@ export interface CashRegisterWithdrawal {
   created_at: string
 }
 
+export interface CreditSaleRow {
+  customer_id: number | null
+  customer_name: string
+  total_usd: number
+  count: number
+}
+
 interface SalesByMethod {
   cash: number
   cash_ves: number
@@ -215,27 +222,40 @@ export class CashRegisterService {
       if (row.currency === 'COP') result.cash_cop = row.cop
     }
 
-    // Mixed payment invoices — split amounts by method
+    // Mixed payment invoices — split amounts by method AND the currency each line
+    // was received in. `amount` is the USD-equivalent; `amount_native` is the money
+    // actually tendered in that currency (legacy rows default to USD).
     const mixedRows = this.db
       .prepare(
-        "SELECT ip.method as payment_method, SUM(ip.amount) as total, SUM(ip.amount * COALESCE(i.rate_ves, 0)) as ves, SUM(ip.amount * COALESCE(i.rate_cop, 0)) as cop, COUNT(DISTINCT ip.invoice_id) as count FROM invoice_payments ip JOIN invoices i ON ip.invoice_id = i.id WHERE i.created_at >= ? AND i.status = 'completed' AND i.payment_method = 'mixed' GROUP BY ip.method"
+        `SELECT ip.method as payment_method, COALESCE(ip.currency, 'USD') as currency,
+                SUM(ip.amount) as usd,
+                SUM(COALESCE(ip.amount_native, ip.amount)) as native
+         FROM invoice_payments ip JOIN invoices i ON ip.invoice_id = i.id
+         WHERE i.created_at >= ? AND i.status = 'completed' AND i.payment_method = 'mixed'
+         GROUP BY ip.method, COALESCE(ip.currency, 'USD')`
       )
-      .all(openedAt) as { payment_method: string; total: number; ves: number; cop: number; count: number }[]
+      .all(openedAt) as { payment_method: string; currency: string; usd: number; native: number }[]
 
     const mixedCount = (this.db
       .prepare("SELECT COUNT(*) as count FROM invoices WHERE created_at >= ? AND status = 'completed' AND payment_method = 'mixed'")
       .get(openedAt) as { count: number }).count
 
     for (const row of mixedRows) {
-      if (row.payment_method in result) {
-        result[row.payment_method as keyof Omit<SalesByMethod, 'count' | 'cash_ves' | 'cash_cop' | 'transfer_ves' | 'transfer_cop' | 'card_ves'>] += row.total
-      }
-      if (row.payment_method === 'transfer') {
-        result.transfer_ves += row.ves
-        result.transfer_cop += row.cop
-      }
-      if (row.payment_method === 'card') {
-        result.card_ves += row.ves
+      if (row.payment_method === 'cash') {
+        // Cash in Bs/pesos goes to its currency bucket; only USD cash feeds the
+        // USD cash total (which drives expected-cash at close).
+        if (row.currency === 'VES') result.cash_ves += row.native
+        else if (row.currency === 'COP') result.cash_cop += row.native
+        else result.cash += row.usd
+      } else if (row.payment_method === 'card') {
+        result.card += row.usd
+        if (row.currency === 'VES') result.card_ves += row.native
+      } else if (row.payment_method === 'transfer') {
+        result.transfer += row.usd
+        if (row.currency === 'COP') result.transfer_cop += row.native
+        else if (row.currency === 'VES') result.transfer_ves += row.native
+      } else if (row.payment_method === 'credit') {
+        result.credit += row.usd
       }
     }
     result.count += mixedCount
@@ -287,6 +307,38 @@ export class CashRegisterService {
     }
 
     return result
+  }
+
+  // Who bought on credit during this session and how much (USD). Covers both pure
+  // credit invoices and the credit portion of mixed payments, so the total matches
+  // `sales.credit`. Ordered by amount so the biggest debtors show first.
+  getCreditSalesForSession(openedAt: string): CreditSaleRow[] {
+    return this.db
+      .prepare(
+        `SELECT customer_id, customer_name,
+                COALESCE(SUM(amt), 0) as total_usd,
+                SUM(cnt) as count
+         FROM (
+           SELECT i.customer_id as customer_id,
+                  COALESCE(c.name, 'Sin cliente') as customer_name,
+                  i.total_usd as amt, 1 as cnt
+           FROM invoices i LEFT JOIN customers c ON i.customer_id = c.id
+           WHERE i.created_at >= ? AND i.status = 'completed' AND i.payment_method = 'credit'
+           UNION ALL
+           SELECT i.customer_id as customer_id,
+                  COALESCE(c.name, 'Sin cliente') as customer_name,
+                  ip.amount as amt, 0 as cnt
+           FROM invoice_payments ip
+           JOIN invoices i ON ip.invoice_id = i.id
+           LEFT JOIN customers c ON i.customer_id = c.id
+           WHERE i.created_at >= ? AND i.status = 'completed'
+             AND i.payment_method = 'mixed' AND ip.method = 'credit'
+         )
+         GROUP BY customer_id, customer_name
+         HAVING total_usd > 0
+         ORDER BY total_usd DESC`
+      )
+      .all(openedAt, openedAt) as CreditSaleRow[]
   }
 
   addWithdrawal(cashRegisterId: number, amount: number, reason: string, currency: string = 'USD'): CashRegisterWithdrawal {

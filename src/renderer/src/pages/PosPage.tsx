@@ -133,6 +133,23 @@ interface ExchangeRate {
   rate: number
 }
 
+type MixMethod = 'cash' | 'card' | 'transfer' | 'credit'
+type MixCurrency = 'USD' | 'VES' | 'COP'
+interface MixLine {
+  id: number
+  method: MixMethod
+  currency: MixCurrency
+  amount: string
+}
+
+const MIX_METHOD_OPTS: { value: MixMethod; label: string }[] = [
+  { value: 'cash', label: 'Efectivo' },
+  { value: 'card', label: 'Tarjeta' },
+  { value: 'transfer', label: 'Transferencia' },
+  { value: 'credit', label: 'Crédito' }
+]
+const MIX_CURRENCY_LABEL: Record<MixCurrency, string> = { USD: '$', VES: 'Bs', COP: 'Pesos' }
+
 interface PendingCart {
   id: number
   label: string | null
@@ -246,7 +263,10 @@ export default function PosPage(): JSX.Element {
   const [transferCurrency, setTransferCurrency] = useState<'VES' | 'COP'>('VES')
   const [paymentVes, setPaymentVes] = useState('')
   const [paymentCop, setPaymentCop] = useState('')
-  const [mixedPayments, setMixedPayments] = useState({ cash: '', card: '', transfer: '', credit: '' })
+  // Pago mixto: líneas dinámicas. Cada línea tiene método, moneda y monto EN ESA
+  // moneda. El equivalente en USD se calcula para validar contra el total.
+  const [mixedLines, setMixedLines] = useState<MixLine[]>([])
+  const mixLineSeq = useRef(0)
   const [notification, setNotification] = useState('')
   const { status: loyalty } = useLoyalty()
   const [pendingTickets, setPendingTickets] = useState<{
@@ -360,6 +380,44 @@ export default function PosPage(): JSX.Element {
 
   const getRate = (currency: string): number =>
     rates.find((r) => r.currency === currency)?.rate ?? 0
+
+  // Pago mixto — conversión entre una moneda y su equivalente en USD.
+  // native = usd * rate (igual que total_ves = total * rate_ves).
+  const mixToUsd = (amount: number, currency: MixCurrency): number => {
+    if (currency === 'USD') return amount
+    const r = getRate(currency)
+    return r ? amount / r : 0
+  }
+  const mixFromUsd = (usd: number, currency: MixCurrency): number => {
+    if (currency === 'USD') return usd
+    return usd * getRate(currency)
+  }
+  const mixAssignedUsd = mixedLines.reduce(
+    (s, l) => s + mixToUsd(parseFloat(l.amount) || 0, l.currency),
+    0
+  )
+  const mixRemainingUsd = total - mixAssignedUsd
+
+  const addMixLine = (method: MixMethod = 'cash', currency: MixCurrency = 'USD'): void =>
+    setMixedLines((lines) => [...lines, { id: ++mixLineSeq.current, method, currency, amount: '' }])
+  const removeMixLine = (id: number): void =>
+    setMixedLines((lines) => lines.filter((l) => l.id !== id))
+  const updateMixLine = (id: number, patch: Partial<Omit<MixLine, 'id'>>): void =>
+    setMixedLines((lines) =>
+      lines.map((l) => {
+        if (l.id !== id) return l
+        const next = { ...l, ...patch }
+        // El crédito siempre se registra en USD.
+        if (next.method === 'credit') next.currency = 'USD'
+        return next
+      })
+    )
+
+  // Al elegir "Pago Mixto" por primera vez, siembra una línea para empezar.
+  useEffect(() => {
+    if (paymentMethod === 'mixed' && mixedLines.length === 0) addMixLine('cash', 'USD')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paymentMethod])
 
   // Deudor crítico: 2+ meses de atraso en su deuda más vieja. No puede comprar
   // a crédito y se marca con una alerta roja junto al nombre.
@@ -753,29 +811,31 @@ export default function PosPage(): JSX.Element {
       showNotification('Debe seleccionar un cliente para pago a credito')
       return
     }
+    // Líneas de pago mixto con monto válido (monto en su propia moneda).
+    const mixLines = mixedLines
+      .map((l) => ({ method: l.method, currency: l.currency, amount: parseFloat(l.amount) || 0 }))
+      .filter((l) => l.amount > 0)
+    const mixHasCredit = mixLines.some((l) => l.method === 'credit')
     // Un deudor crítico (2+ meses de atraso) no puede sumar más deuda a crédito.
     if (
       selectedIsCritical &&
-      (paymentMethod === 'credit' ||
-        (paymentMethod === 'mixed' && (parseFloat(mixedPayments.credit) || 0) > 0))
+      (paymentMethod === 'credit' || (paymentMethod === 'mixed' && mixHasCredit))
     ) {
       showNotification('Cliente con deuda crítica: no puede comprar a crédito')
       return
     }
     if (paymentMethod === 'mixed') {
-      const payments = [
-        { method: 'cash', amount: parseFloat(mixedPayments.cash) || 0 },
-        { method: 'card', amount: parseFloat(mixedPayments.card) || 0 },
-        { method: 'transfer', amount: parseFloat(mixedPayments.transfer) || 0 },
-        { method: 'credit', amount: parseFloat(mixedPayments.credit) || 0 }
-      ].filter((p) => p.amount > 0)
-      const assignedTotal = payments.reduce((s, p) => s + p.amount, 0)
-      const diff = Math.abs(assignedTotal - total)
-      if (diff > 0.01) {
-        showNotification(`El monto asignado (${formatUSD(assignedTotal)}) no coincide con el total (${formatUSD(total)})`)
+      if (mixLines.length === 0) {
+        showNotification('Agregue al menos una línea de pago')
         return
       }
-      if (payments.some((p) => p.method === 'credit') && !selectedCustomerId) {
+      const assignedUsd = mixLines.reduce((s, l) => s + mixToUsd(l.amount, l.currency), 0)
+      const diff = Math.abs(assignedUsd - total)
+      if (diff > 0.01) {
+        showNotification(`El monto asignado (${formatUSD(assignedUsd)}) no coincide con el total (${formatUSD(total)})`)
+        return
+      }
+      if (mixHasCredit && !selectedCustomerId) {
         showNotification('Debe seleccionar un cliente para incluir pago a credito')
         return
       }
@@ -798,12 +858,8 @@ export default function PosPage(): JSX.Element {
         notes: saleNote.trim() || undefined
       }
       if (paymentMethod === 'mixed') {
-        invoiceData.payments = [
-          { method: 'cash', amount: parseFloat(mixedPayments.cash) || 0 },
-          { method: 'card', amount: parseFloat(mixedPayments.card) || 0 },
-          { method: 'transfer', amount: parseFloat(mixedPayments.transfer) || 0 },
-          { method: 'credit', amount: parseFloat(mixedPayments.credit) || 0 }
-        ].filter((p) => p.amount > 0)
+        // amount va en la moneda de la línea; el backend calcula el USD.
+        invoiceData.payments = mixLines
       }
       const invoice = await window.api.createInvoice(invoiceData)
 
@@ -825,7 +881,7 @@ export default function PosPage(): JSX.Element {
       setCashCurrency('USD')
       setPaymentVes('')
       setPaymentCop('')
-      setMixedPayments({ cash: '', card: '', transfer: '', credit: '' })
+      setMixedLines([])
 
       setSuccessDialogOpen(true)
 
@@ -1739,7 +1795,7 @@ export default function PosPage(): JSX.Element {
                       setPaymentMethod(method.value)
                       setCashCurrency('USD')
                       if (method.value !== 'mixed') {
-                        setMixedPayments({ cash: '', card: '', transfer: '', credit: '' })
+                        setMixedLines([])
                       }
                       if (method.value === 'card') {
                         setPaymentVes(String(convertCurrency(total, getRate('VES')).toFixed(2)))
@@ -1867,73 +1923,73 @@ export default function PosPage(): JSX.Element {
               )}
               {paymentMethod === 'mixed' && (
                 <div className="space-y-3 pt-2">
-                  <p className="text-xs text-muted-foreground">Distribuya el total entre los metodos de pago</p>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <label className="text-xs text-muted-foreground flex items-center gap-1">
-                        <DollarSign className="h-3 w-3" /> Efectivo
-                      </label>
-                      <Input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        placeholder="0.00"
-                        value={mixedPayments.cash}
-                        onChange={(e) => setMixedPayments((p) => ({ ...p, cash: e.target.value }))}
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-xs text-muted-foreground flex items-center gap-1">
-                        <CreditCard className="h-3 w-3" /> Tarjeta
-                      </label>
-                      <Input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        placeholder="0.00"
-                        value={mixedPayments.card}
-                        onChange={(e) => setMixedPayments((p) => ({ ...p, card: e.target.value }))}
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-xs text-muted-foreground flex items-center gap-1">
-                        <ArrowRightLeft className="h-3 w-3" /> Transferencia
-                      </label>
-                      <Input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        placeholder="0.00"
-                        value={mixedPayments.transfer}
-                        onChange={(e) => setMixedPayments((p) => ({ ...p, transfer: e.target.value }))}
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-xs text-muted-foreground flex items-center gap-1">
-                        <UserCheck className="h-3 w-3" /> Credito
-                      </label>
-                      <Input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        placeholder="0.00"
-                        value={mixedPayments.credit}
-                        onChange={(e) => setMixedPayments((p) => ({ ...p, credit: e.target.value }))}
-                      />
-                    </div>
+                  <p className="text-xs text-muted-foreground">
+                    Distribuya el total entre los metodos de pago. Puede agregar varias tarjetas y
+                    elegir la moneda de cada linea; el recuadro muestra cuanto falta en esa moneda.
+                  </p>
+                  <div className="space-y-2">
+                    {mixedLines.map((line) => {
+                      // Cuánto falta, en la moneda de esta línea (placeholder vivo).
+                      const remNative = mixFromUsd(Math.max(0, mixRemainingUsd), line.currency)
+                      const placeholder =
+                        line.currency === 'COP' ? String(Math.round(remNative)) : remNative.toFixed(2)
+                      return (
+                        <div key={line.id} className="flex items-center gap-2">
+                          <select
+                            value={line.method}
+                            onChange={(e) => updateMixLine(line.id, { method: e.target.value as MixMethod })}
+                            className="h-9 rounded-md border bg-background px-2 text-sm"
+                          >
+                            {MIX_METHOD_OPTS.map((o) => (
+                              <option key={o.value} value={o.value}>
+                                {o.label}
+                              </option>
+                            ))}
+                          </select>
+                          <select
+                            value={line.currency}
+                            disabled={line.method === 'credit'}
+                            onChange={(e) => updateMixLine(line.id, { currency: e.target.value as MixCurrency })}
+                            className="h-9 rounded-md border bg-background px-2 text-sm disabled:opacity-50"
+                            title={line.method === 'credit' ? 'El crédito siempre es en USD' : 'Moneda'}
+                          >
+                            <option value="USD">{MIX_CURRENCY_LABEL.USD}</option>
+                            <option value="VES">{MIX_CURRENCY_LABEL.VES}</option>
+                            <option value="COP">{MIX_CURRENCY_LABEL.COP}</option>
+                          </select>
+                          <Input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            placeholder={placeholder}
+                            value={line.amount}
+                            onChange={(e) => updateMixLine(line.id, { amount: e.target.value })}
+                            className="flex-1"
+                          />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-9 w-9 shrink-0"
+                            onClick={() => removeMixLine(line.id)}
+                            disabled={mixedLines.length <= 1}
+                            title="Quitar linea"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      )
+                    })}
                   </div>
-                  {(() => {
-                    const assigned = (parseFloat(mixedPayments.cash) || 0) + (parseFloat(mixedPayments.card) || 0) + (parseFloat(mixedPayments.transfer) || 0) + (parseFloat(mixedPayments.credit) || 0)
-                    const remaining = total - assigned
-                    return (
-                      <div className="flex justify-between text-sm font-medium">
-                        <span>Asignado: {formatUSD(assigned)}</span>
-                        <span className={remaining > 0.01 ? 'text-red-500' : remaining < -0.01 ? 'text-red-500' : 'text-green-500'}>
-                          {Math.abs(remaining) < 0.01 ? 'Completo' : `Faltan: ${formatUSD(remaining)}`}
-                        </span>
-                      </div>
-                    )
-                  })()}
+                  <Button type="button" variant="outline" size="sm" className="w-full" onClick={() => addMixLine()}>
+                    <Plus className="mr-2 h-4 w-4" /> Agregar linea
+                  </Button>
+                  <div className="flex justify-between text-sm font-medium">
+                    <span>Asignado: {formatUSD(mixAssignedUsd)}</span>
+                    <span className={Math.abs(mixRemainingUsd) < 0.01 ? 'text-green-500' : 'text-red-500'}>
+                      {Math.abs(mixRemainingUsd) < 0.01 ? 'Completo' : `Faltan: ${formatUSD(mixRemainingUsd)}`}
+                    </span>
+                  </div>
                 </div>
               )}
             </div>

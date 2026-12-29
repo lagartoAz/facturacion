@@ -7,6 +7,8 @@ import { scanBarcode } from '@/lib/barcode-scanner'
 import type { InvProduct, Rate } from './types'
 import type { InventoryApi } from './useInventory'
 import { ProductThumb } from '@/components/ProductThumb'
+import { ListRowsSkeleton } from '@/components/ui/skeleton'
+import { useInventoryView } from '@/lib/inventory-view'
 import CreateProductDialog from './CreateProductDialog'
 import AddStockDialog from './AddStockDialog'
 
@@ -25,6 +27,7 @@ export default function InventoryList({ inv }: { inv: InventoryApi }): JSX.Eleme
   const [searching, setSearching] = useState(false)
   const [addStock, setAddStock] = useState<InvProduct | null>(null)
   const [createFor, setCreateFor] = useState<{ barcode?: string } | null>(null)
+  const view = useInventoryView()
 
   // Debounced search; re-runs when the catalogue syncs or connectivity flips.
   useEffect(() => {
@@ -108,52 +111,133 @@ export default function InventoryList({ inv }: { inv: InventoryApi }): JSX.Eleme
         </p>
       )}
 
-      {/* List */}
-      <div className="divide-y rounded-lg border">
-        {results.map((p) => {
-          const low = p.stock <= p.min_stock
-          return (
-            <div key={p.id} className="flex items-center gap-3 p-3">
-              <ProductThumb
-                productId={p.id}
-                hasImage={!!p.has_image}
-                name={p.name}
-                className="h-12 w-12 shrink-0"
-                iconClassName="h-5 w-5"
-              />
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">{p.name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {p.barcode ? `${p.barcode} · ` : ''}
-                  <span className={low ? 'font-semibold text-red-500' : ''}>
-                    Existencia: {p.stock}
-                    {p.is_by_weight ? ' (por peso)' : ''}
+      {/* List / Grid / Compact */}
+      {searching && results.length === 0 ? (
+        <ListRowsSkeleton count={8} />
+      ) : results.length === 0 ? (
+        <p className="py-10 text-center text-sm text-muted-foreground">Sin resultados</p>
+      ) : view === 'grid' ? (
+        /* ---------- Cuadrícula ---------- */
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {results.map((p) => {
+            const low = p.stock <= p.min_stock
+            return (
+              <div key={p.id} className="flex flex-col gap-1.5 rounded-lg border p-2">
+                <ProductThumb
+                  productId={p.id}
+                  hasImage={!!p.has_image}
+                  name={p.name}
+                  className="h-auto w-full aspect-square"
+                  iconClassName="h-8 w-8"
+                />
+                <p className="truncate text-sm font-medium" title={p.name}>{p.name}</p>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold">{formatUSD(p.price_usd)}</span>
+                  <span className={low ? 'font-semibold text-red-500' : 'text-muted-foreground'}>
+                    {p.stock}{p.is_by_weight ? ' kg' : ' u'}
                   </span>
-                </p>
-                <p className="mt-0.5 text-xs">
-                  {priceLines(p, inv.rates).map((s, i) => (
-                    <span key={i} className="mr-2 inline-block">
-                      {s}
-                    </span>
-                  ))}
-                </p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-auto h-8"
+                  onClick={() => setAddStock(p)}
+                  disabled={!inv.connected}
+                  title={inv.connected ? 'Sumar stock' : 'Requiere conexión'}
+                >
+                  <PackagePlus className="mr-1 h-4 w-4" /> Stock
+                </Button>
               </div>
-              <Button
-                variant="outline"
-                size="icon"
-                onClick={() => setAddStock(p)}
-                disabled={!inv.connected}
-                title={inv.connected ? 'Sumar stock' : 'Requiere conexión'}
-              >
-                <PackagePlus className="h-5 w-5" />
-              </Button>
-            </div>
-          )
-        })}
-        {results.length === 0 && !searching && (
-          <p className="py-10 text-center text-sm text-muted-foreground">Sin resultados</p>
-        )}
-      </div>
+            )
+          })}
+        </div>
+      ) : view === 'compact' ? (
+        /* ---------- Compacta (matriz) ---------- */
+        <div className="overflow-x-auto rounded-lg border">
+          <table className="w-full text-xs">
+            <thead className="bg-muted/50">
+              <tr>
+                <th className="px-2 py-1.5 text-left font-medium">Nombre</th>
+                <th className="px-2 py-1.5 text-left font-medium">Código</th>
+                <th className="px-2 py-1.5 text-right font-medium">Exist.</th>
+                <th className="px-2 py-1.5 text-right font-medium">Precio</th>
+                <th className="px-2 py-1.5 font-medium w-px"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {results.map((p) => {
+                const low = p.stock <= p.min_stock
+                return (
+                  <tr key={p.id} className="border-t">
+                    <td className="max-w-[10rem] truncate px-2 py-1 font-medium" title={p.name}>{p.name}</td>
+                    <td className="px-2 py-1 font-mono">{p.barcode || '-'}</td>
+                    <td className="px-2 py-1 text-right">
+                      <span className={low ? 'font-semibold text-red-500' : ''}>{p.stock}</span>
+                    </td>
+                    <td className="px-2 py-1 text-right">{formatUSD(p.price_usd)}</td>
+                    <td className="px-2 py-1 text-right">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        onClick={() => setAddStock(p)}
+                        disabled={!inv.connected}
+                        title={inv.connected ? 'Sumar stock' : 'Requiere conexión'}
+                      >
+                        <PackagePlus className="h-4 w-4" />
+                      </Button>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        /* ---------- Lista (predeterminada) ---------- */
+        <div className="divide-y rounded-lg border">
+          {results.map((p) => {
+            const low = p.stock <= p.min_stock
+            return (
+              <div key={p.id} className="flex items-center gap-3 p-3">
+                <ProductThumb
+                  productId={p.id}
+                  hasImage={!!p.has_image}
+                  name={p.name}
+                  className="h-12 w-12 shrink-0"
+                  iconClassName="h-5 w-5"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{p.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {p.barcode ? `${p.barcode} · ` : ''}
+                    <span className={low ? 'font-semibold text-red-500' : ''}>
+                      Existencia: {p.stock}
+                      {p.is_by_weight ? ' (por peso)' : ''}
+                    </span>
+                  </p>
+                  <p className="mt-0.5 text-xs">
+                    {priceLines(p, inv.rates).map((s, i) => (
+                      <span key={i} className="mr-2 inline-block">
+                        {s}
+                      </span>
+                    ))}
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={() => setAddStock(p)}
+                  disabled={!inv.connected}
+                  title={inv.connected ? 'Sumar stock' : 'Requiere conexión'}
+                >
+                  <PackagePlus className="h-5 w-5" />
+                </Button>
+              </div>
+            )
+          })}
+        </div>
+      )}
 
       {addStock && (
         <AddStockDialog product={addStock} onClose={() => setAddStock(null)} onSaved={onSaved} />

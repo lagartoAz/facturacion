@@ -13,6 +13,7 @@ import {
 import { Plus, Search, Pencil, Trash2, Truck, PackagePlus, History } from 'lucide-react'
 import PurchaseDialog from '@/components/suppliers/PurchaseDialog'
 import PurchaseHistoryDialog from '@/components/suppliers/PurchaseHistoryDialog'
+import { TableSkeleton, CardListSkeleton } from '@/components/ui/skeleton'
 
 interface Supplier {
   id: number
@@ -43,9 +44,15 @@ export default function SuppliersPage(): JSX.Element {
   const [notification, setNotification] = useState('')
   const [purchaseSupplier, setPurchaseSupplier] = useState<Supplier | null>(null)
   const [historySupplier, setHistorySupplier] = useState<Supplier | null>(null)
+  const [loading, setLoading] = useState(true)
 
   const loadSuppliers = useCallback(async () => {
-    setSuppliers(await window.api.getSuppliers(search || undefined))
+    setLoading(true)
+    try {
+      setSuppliers(await window.api.getSuppliers(search || undefined))
+    } finally {
+      setLoading(false)
+    }
   }, [search])
 
   useEffect(() => {
@@ -135,6 +142,13 @@ export default function SuppliersPage(): JSX.Element {
         </span>
       </div>
 
+      {loading && suppliers.length === 0 ? (
+        <>
+          <div className="hidden landscape:block"><TableSkeleton rows={8} cols={6} /></div>
+          <div className="landscape:hidden"><CardListSkeleton count={6} /></div>
+        </>
+      ) : (
+      <>
       <div className="hidden landscape:block border rounded-lg overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-muted/50">
@@ -241,6 +255,8 @@ export default function SuppliersPage(): JSX.Element {
           </div>
         )}
       </div>
+      </>
+      )}
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-md">

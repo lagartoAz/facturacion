@@ -12,14 +12,12 @@ import {
   DialogTitle,
   DialogFooter
 } from '@/components/ui/dialog'
+import { Skeleton, StatCardsSkeleton, TableSkeleton } from '@/components/ui/skeleton'
+import { CashCloseBreakdown, type CreditSale } from '@/components/CashCloseBreakdown'
 import { formatUSD, formatVES, formatCOP } from '@/lib/currency'
 import { format } from 'date-fns'
 import {
   Landmark,
-  DollarSign,
-  CreditCard,
-  ArrowRightLeft,
-  UserCheck,
   Lock,
   Unlock,
   Clock,
@@ -89,6 +87,7 @@ export default function CashRegisterPage(): JSX.Element {
   const [currentRegister, setCurrentRegister] = useState<CashRegister | null>(null)
   const [history, setHistory] = useState<CashRegister[]>([])
   const [sessionSales, setSessionSales] = useState<SessionSales | null>(null)
+  const [creditSales, setCreditSales] = useState<CreditSale[]>([])
   const [withdrawals, setWithdrawals] = useState<Withdrawal[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -137,15 +136,18 @@ export default function CashRegisterPage(): JSX.Element {
     setHistory(hist)
 
     if (register) {
-      const [sales, w] = await Promise.all([
+      const [sales, w, credit] = await Promise.all([
         window.api.getCashRegisterSales(register.opened_at),
-        window.api.getCashRegisterWithdrawals(register.id)
+        window.api.getCashRegisterWithdrawals(register.id),
+        window.api.getCashRegisterCreditSales(register.opened_at)
       ])
       setSessionSales(sales)
       setWithdrawals(w)
+      setCreditSales(credit)
     } else {
       setSessionSales(null)
       setWithdrawals([])
+      setCreditSales([])
     }
     setLoading(false)
   }
@@ -263,8 +265,10 @@ export default function CashRegisterPage(): JSX.Element {
 
   if (loading) {
     return (
-      <div className="p-6">
-        <p className="text-muted-foreground">Cargando...</p>
+      <div className="p-4 landscape:p-6 space-y-6 max-w-3xl">
+        <Skeleton className="h-8 w-48" />
+        <StatCardsSkeleton count={4} />
+        <TableSkeleton rows={6} cols={5} />
       </div>
     )
   }
@@ -407,56 +411,8 @@ export default function CashRegisterPage(): JSX.Element {
             </CardContent>
           </Card>
 
-          {/* Sales summary */}
-          <div className="grid grid-cols-1 landscape:grid-cols-2 gap-4">
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between py-3">
-                <CardTitle className="text-sm font-medium">Efectivo</CardTitle>
-                <DollarSign className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold">{formatUSD(sessionSales.cash)}</p>
-                {sessionSales.cash_ves > 0 && (
-                  <p className="text-xs text-muted-foreground">{formatVES(sessionSales.cash_ves)}</p>
-                )}
-                {sessionSales.cash_cop > 0 && (
-                  <p className="text-xs text-muted-foreground">{formatCOP(sessionSales.cash_cop)}</p>
-                )}
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between py-3">
-                <CardTitle className="text-sm font-medium">Tarjeta (Banco)</CardTitle>
-                <CreditCard className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold">{formatVES(sessionSales.card_ves)}</p>
-                <p className="text-xs text-muted-foreground">{formatUSD(sessionSales.card)}</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between py-3">
-                <CardTitle className="text-sm font-medium">Transferencia (Banco)</CardTitle>
-                <ArrowRightLeft className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold">{formatVES(sessionSales.transfer_ves)}</p>
-                {sessionSales.transfer_cop > 0 && (
-                  <p className="text-xs text-muted-foreground">{formatCOP(sessionSales.transfer_cop)}</p>
-                )}
-                <p className="text-xs text-muted-foreground">{formatUSD(sessionSales.transfer)}</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between py-3">
-                <CardTitle className="text-sm font-medium">Credito</CardTitle>
-                <UserCheck className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold">{formatUSD(sessionSales.credit)}</p>
-              </CardContent>
-            </Card>
-          </div>
+          {/* Detalle de pagos por método y moneda (crédito expandible). */}
+          <CashCloseBreakdown sales={sessionSales} creditSales={creditSales} />
 
           {/* Debt (credit) payments collected this session. Already folded into
               the totals above; shown apart so it's clear where the money came from. */}
@@ -746,40 +702,16 @@ export default function CashRegisterPage(): JSX.Element {
 
       {/* Close Dialog */}
       <Dialog open={closeDialogOpen} onOpenChange={setCloseDialogOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Cerrar Caja</DialogTitle>
           </DialogHeader>
           {currentRegister && sessionSales && (
             <form onSubmit={(e) => { e.preventDefault(); handleClose() }} className="space-y-4">
-              {/* Sales breakdown */}
+              {/* Detalle de pagos por método y moneda (crédito expandible). */}
+              <CashCloseBreakdown sales={sessionSales} creditSales={creditSales} />
+
               <div className="space-y-2 text-sm">
-                <p className="font-medium">Ventas en caja (efectivo)</p>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Efectivo USD</span>
-                  <span>{formatUSD(sessionSales.cash)}</span>
-                </div>
-                {sessionSales.cash_ves > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Efectivo VES</span>
-                    <span>{formatVES(sessionSales.cash_ves)}</span>
-                  </div>
-                )}
-                {sessionSales.cash_cop > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Efectivo COP</span>
-                    <span>{formatCOP(sessionSales.cash_cop)}</span>
-                  </div>
-                )}
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Tarjeta</span>
-                  <span>{formatUSD(sessionSales.card)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Credito</span>
-                  <span>{formatUSD(sessionSales.credit)}</span>
-                </div>
-                <Separator />
                 <div className="flex justify-between font-medium">
                   <span>Total ventas</span>
                   <span>{formatUSD(salesTotal)}</span>
@@ -794,55 +726,10 @@ export default function CashRegisterPage(): JSX.Element {
                     <span>{formatUSD(sessionSales.debt_total_usd)}</span>
                   </div>
                 )}
+                <p className="text-xs text-muted-foreground">
+                  Los pagos en banco (Bs/Pesos) no afectan el efectivo en caja.
+                </p>
               </div>
-
-              {/* Bank payments (card + transfer) in VES */}
-              {(sessionSales.card > 0 || sessionSales.transfer_ves > 0) && (
-                <>
-                  <Separator />
-                  <div className="space-y-2 text-sm">
-                    <p className="font-medium text-blue-500">Banco Bs (Tarjeta + Transferencia)</p>
-                    {sessionSales.card > 0 && (
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Tarjeta Bs</span>
-                        <span>{formatVES(sessionSales.card_ves)}</span>
-                      </div>
-                    )}
-                    {sessionSales.transfer_ves > 0 && (
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Transferencia Bs</span>
-                        <span>{formatVES(sessionSales.transfer_ves)}</span>
-                      </div>
-                    )}
-                    <Separator />
-                    <div className="flex justify-between font-medium text-blue-500">
-                      <span>Total Bs banco</span>
-                      <span>{formatVES(sessionSales.card_ves + sessionSales.transfer_ves)}</span>
-                    </div>
-                    <p className="text-xs text-muted-foreground">No afecta el efectivo en caja</p>
-                  </div>
-                </>
-              )}
-
-              {/* Bank payments (transfer) in COP */}
-              {sessionSales.transfer_cop > 0 && (
-                <>
-                  <Separator />
-                  <div className="space-y-2 text-sm">
-                    <p className="font-medium text-blue-500">Banco COP (Transferencia)</p>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Transferencia COP</span>
-                      <span>{formatCOP(sessionSales.transfer_cop)}</span>
-                    </div>
-                    <Separator />
-                    <div className="flex justify-between font-medium text-blue-500">
-                      <span>Total COP banco</span>
-                      <span>{formatCOP(sessionSales.transfer_cop)}</span>
-                    </div>
-                    <p className="text-xs text-muted-foreground">No afecta el efectivo en caja</p>
-                  </div>
-                </>
-              )}
 
               {/* Withdrawals in close dialog */}
               {withdrawals.length > 0 && (

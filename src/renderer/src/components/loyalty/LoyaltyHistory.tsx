@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Trophy, Gift } from 'lucide-react'
+import { ListRowsSkeleton } from '@/components/ui/skeleton'
 
 interface Raffle {
   id: number
@@ -24,15 +25,20 @@ interface Redemption {
 export default function LoyaltyHistory(): JSX.Element {
   const [raffles, setRaffles] = useState<Raffle[]>([])
   const [redemptions, setRedemptions] = useState<Redemption[]>([])
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     void (async () => {
-      const [list, reds] = await Promise.all([
-        window.api.listRaffles() as Promise<Raffle[]>,
-        window.api.getRedemptionsReport() as Promise<Redemption[]>
-      ])
-      setRaffles(list.filter((r) => r.status === 'drawn'))
-      setRedemptions(reds)
+      try {
+        const [list, reds] = await Promise.all([
+          window.api.listRaffles() as Promise<Raffle[]>,
+          window.api.getRedemptionsReport() as Promise<Redemption[]>
+        ])
+        setRaffles(list.filter((r) => r.status === 'drawn'))
+        setRedemptions(reds)
+      } finally {
+        setLoading(false)
+      }
     })()
   }, [])
 
@@ -48,7 +54,9 @@ export default function LoyaltyHistory(): JSX.Element {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {raffles.length === 0 ? (
+          {loading ? (
+            <ListRowsSkeleton count={4} />
+          ) : raffles.length === 0 ? (
             <p className="py-6 text-center text-muted-foreground">Aún no hay rifas sorteadas.</p>
           ) : (
             <div className="divide-y rounded-lg border">
@@ -79,7 +87,9 @@ export default function LoyaltyHistory(): JSX.Element {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {redemptions.length === 0 ? (
+          {loading ? (
+            <ListRowsSkeleton count={4} />
+          ) : redemptions.length === 0 ? (
             <p className="py-6 text-center text-muted-foreground">Aún no hay canjes registrados.</p>
           ) : (
             <div className="divide-y rounded-lg border">

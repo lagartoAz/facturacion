@@ -11,9 +11,12 @@ import {
 import { Separator } from '@/components/ui/separator'
 import { formatUSD } from '@/lib/currency'
 import { ProductThumb } from '@/components/ProductThumb'
-import { Plus, Search, Pencil, ToggleLeft, ToggleRight, BarChart3, ChevronLeft, ChevronRight, PackagePlus, Star } from 'lucide-react'
+import { Plus, Search, Pencil, ToggleLeft, ToggleRight, BarChart3, ChevronLeft, ChevronRight, PackagePlus, Star, List, LayoutGrid, Table2 } from 'lucide-react'
 import { useLoyalty } from '@/hooks/useLoyalty'
 import { useListKeyboardNav } from '@/hooks/use-list-keyboard-nav'
+import { TableSkeleton, CardListSkeleton, GridSkeleton } from '@/components/ui/skeleton'
+import { useInventoryView, setInventoryView, type InventoryView } from '@/lib/inventory-view'
+import { cn } from '@/lib/utils'
 import ProductIntakeDialog from '@/components/ProductIntakeDialog'
 import ProductFormDialog, { type ProductForForm } from '@/components/ProductFormDialog'
 import {
@@ -70,27 +73,34 @@ export default function ProductsPage(): JSX.Element {
   const [stats, setStats] = useState<ProductStats | null>(null)
   const [intakeOpen, setIntakeOpen] = useState(false)
   const [notification, setNotification] = useState('')
+  const [loading, setLoading] = useState(true)
+  const view = useInventoryView()
 
   const loadProducts = useCallback(async () => {
-    const baseFilters = {
-      search: search || undefined,
-      active_only: false,
-      stock_level: stockFilter === 'all' ? undefined : stockFilter
-    }
-    const [data, total, totals] = await Promise.all([
-      window.api.getProducts({ ...baseFilters, page: productPage, limit: PRODUCT_PAGE_SIZE }),
-      window.api.countProducts(baseFilters),
-      window.api.getInventoryTotals(baseFilters)
-    ])
-    setProducts(data)
-    setProductTotal(total)
-    setInventoryTotals(totals)
-    if (loyalty.enabled) {
-      const rows = (await window.api.getLoyaltyProductPoints()) as {
-        product_id: number
-        points: number
-      }[]
-      setProductPoints(Object.fromEntries(rows.map((r) => [r.product_id, r.points])))
+    setLoading(true)
+    try {
+      const baseFilters = {
+        search: search || undefined,
+        active_only: false,
+        stock_level: stockFilter === 'all' ? undefined : stockFilter
+      }
+      const [data, total, totals] = await Promise.all([
+        window.api.getProducts({ ...baseFilters, page: productPage, limit: PRODUCT_PAGE_SIZE }),
+        window.api.countProducts(baseFilters),
+        window.api.getInventoryTotals(baseFilters)
+      ])
+      setProducts(data)
+      setProductTotal(total)
+      setInventoryTotals(totals)
+      if (loyalty.enabled) {
+        const rows = (await window.api.getLoyaltyProductPoints()) as {
+          product_id: number
+          points: number
+        }[]
+        setProductPoints(Object.fromEntries(rows.map((r) => [r.product_id, r.points])))
+      }
+    } finally {
+      setLoading(false)
     }
   }, [search, stockFilter, productPage, loyalty.enabled])
 
@@ -179,58 +189,288 @@ export default function ProductsPage(): JSX.Element {
           <span><strong className="text-foreground">{inventoryTotals.total_units}</strong> unidades</span>
           <span>Invertido: <strong className="text-foreground">{formatUSD(inventoryTotals.total_invested)}</strong></span>
         </div>
+        <div className="ml-auto flex gap-1 rounded-lg border p-1">
+          {([
+            ['list', List, 'Vista de lista'],
+            ['grid', LayoutGrid, 'Vista de cuadrícula'],
+            ['compact', Table2, 'Vista compacta'],
+          ] as [InventoryView, typeof List, string][]).map(([val, Icon, title]) => (
+            <Button
+              key={val}
+              size="icon"
+              variant={view === val ? 'default' : 'ghost'}
+              onClick={() => setInventoryView(val)}
+              title={title}
+              className="h-8 w-8"
+            >
+              <Icon className="h-4 w-4" />
+            </Button>
+          ))}
+        </div>
       </div>
 
-      <div className="hidden landscape:block border rounded-lg overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-muted/50">
-            <tr>
-              <th className="text-left p-3 font-medium w-12">Img</th>
-              <th className="text-left p-3 font-medium">Codigo</th>
-              <th className="text-left p-3 font-medium">Nombre</th>
-              <th className="text-left p-3 font-medium">Categoria</th>
-              <th className="text-left p-3 font-medium">Proveedor</th>
-              <th className="text-right p-3 font-medium">Precio USD</th>
-              <th className="text-right p-3 font-medium">Stock</th>
-              {loyalty.enabled && <th className="text-right p-3 font-medium">Puntos</th>}
-              <th className="text-center p-3 font-medium">Estado</th>
-              <th className="text-center p-3 font-medium">Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
+      {loading && products.length === 0 ? (
+        view === 'grid' ? (
+          <GridSkeleton count={10} />
+        ) : view === 'compact' ? (
+          <TableSkeleton rows={12} cols={loyalty.enabled ? 6 : 5} />
+        ) : (
+          <>
+            <div className="hidden landscape:block">
+              <TableSkeleton rows={8} cols={loyalty.enabled ? 10 : 9} />
+            </div>
+            <div className="landscape:hidden">
+              <CardListSkeleton count={6} />
+            </div>
+          </>
+        )
+      ) : view === 'grid' ? (
+        /* ---------- Vista de cuadrícula ---------- */
+        products.length === 0 ? (
+          <div className="p-8 text-center text-muted-foreground text-sm">
+            No hay productos. Haz clic en "Nuevo Producto" para agregar uno.
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
             {products.map((p, i) => (
-              <tr
+              <div
                 key={p.id}
                 data-kbd-active={i === activeIndex}
-                className={`border-t hover:bg-muted/30 ${i === activeIndex ? 'bg-accent' : ''}`}
-              >
-                <td className="p-2">
-                  <ProductThumb productId={p.id} hasImage={!!p.has_image} name={p.name} />
-                </td>
-                <td className="p-3 font-mono text-xs">{p.barcode || '-'}</td>
-                <td className="p-3">{p.name}</td>
-                <td className="p-3">{p.category_name || '-'}</td>
-                <td className="p-3 text-muted-foreground text-xs">{p.supplier_name || '-'}</td>
-                <td className="p-3 text-right">${p.price_usd.toFixed(2)}{p.is_by_weight ? '/kg' : ''}</td>
-                <td className="p-3 text-right">
-                  <span className={p.stock <= p.min_stock ? 'text-red-500 font-semibold' : ''}>
-                    {p.stock}
-                  </span>
-                </td>
-                {loyalty.enabled && (
-                  <td className="p-3 text-right">
-                    <span className="inline-flex items-center gap-1 justify-end">
-                      <Star className="h-3.5 w-3.5 text-amber-500" />
-                      {productPoints[p.id] ?? 0}
-                    </span>
-                  </td>
+                className={cn(
+                  'border rounded-lg p-3 flex flex-col gap-2',
+                  i === activeIndex && 'ring-2 ring-primary bg-accent'
                 )}
-                <td className="p-3 text-center">
+              >
+                <div className="relative">
+                  <ProductThumb
+                    productId={p.id}
+                    hasImage={!!p.has_image}
+                    name={p.name}
+                    className="w-full h-auto aspect-square"
+                    iconClassName="h-10 w-10"
+                  />
+                  {!p.is_active && (
+                    <Badge variant="secondary" className="absolute top-1 right-1">Inactivo</Badge>
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="font-medium text-sm truncate" title={p.name}>{p.name}</p>
+                  <p className="text-xs text-muted-foreground truncate">{p.category_name || 'Sin categoria'}</p>
+                </div>
+                <div className="flex items-center justify-between text-sm mt-auto">
+                  <span className="font-semibold">${p.price_usd.toFixed(2)}{p.is_by_weight ? '/kg' : ''}</span>
+                  <span className={p.stock <= p.min_stock ? 'text-red-500 font-semibold' : 'text-muted-foreground'}>
+                    {p.stock} u
+                  </span>
+                </div>
+                {loyalty.enabled && (
+                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <Star className="h-3.5 w-3.5 text-amber-500" />
+                    {productPoints[p.id] ?? 0} pts
+                  </div>
+                )}
+                <div className="flex justify-end gap-1 border-t pt-2">
+                  <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openStats(p)} title="Estadisticas">
+                    <BarChart3 className="h-4 w-4" />
+                  </Button>
+                  <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEditDialog(p)} title="Editar">
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                  <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleToggleActive(p.id)} title={p.is_active ? 'Desactivar' : 'Activar'}>
+                    {p.is_active ? <ToggleRight className="h-4 w-4" /> : <ToggleLeft className="h-4 w-4" />}
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )
+      ) : view === 'compact' ? (
+        /* ---------- Vista compacta (matriz) ---------- */
+        <div className="border rounded-lg overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="bg-muted/50">
+              <tr>
+                <th className="text-left px-2 py-1.5 font-medium">Nombre</th>
+                <th className="text-left px-2 py-1.5 font-medium">Codigo</th>
+                <th className="text-left px-2 py-1.5 font-medium">Categoria</th>
+                <th className="text-right px-2 py-1.5 font-medium">Precio</th>
+                <th className="text-right px-2 py-1.5 font-medium">Stock</th>
+                {loyalty.enabled && <th className="text-right px-2 py-1.5 font-medium">Pts</th>}
+                <th className="text-center px-2 py-1.5 font-medium w-px">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {products.map((p, i) => (
+                <tr
+                  key={p.id}
+                  data-kbd-active={i === activeIndex}
+                  className={cn(
+                    'border-t hover:bg-muted/30',
+                    !p.is_active && 'text-muted-foreground',
+                    i === activeIndex && 'bg-accent'
+                  )}
+                >
+                  <td className="px-2 py-1 font-medium max-w-[16rem] truncate" title={p.name}>{p.name}</td>
+                  <td className="px-2 py-1 font-mono">{p.barcode || '-'}</td>
+                  <td className="px-2 py-1">{p.category_name || '-'}</td>
+                  <td className="px-2 py-1 text-right">${p.price_usd.toFixed(2)}{p.is_by_weight ? '/kg' : ''}</td>
+                  <td className="px-2 py-1 text-right">
+                    <span className={p.stock <= p.min_stock ? 'text-red-500 font-semibold' : ''}>{p.stock}</span>
+                  </td>
+                  {loyalty.enabled && (
+                    <td className="px-2 py-1 text-right">{productPoints[p.id] ?? 0}</td>
+                  )}
+                  <td className="px-2 py-1 text-center whitespace-nowrap">
+                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => openStats(p)} title="Estadisticas">
+                      <BarChart3 className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => openEditDialog(p)} title="Editar">
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleToggleActive(p.id)} title={p.is_active ? 'Desactivar' : 'Activar'}>
+                      {p.is_active ? <ToggleRight className="h-3.5 w-3.5" /> : <ToggleLeft className="h-3.5 w-3.5" />}
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+              {products.length === 0 && (
+                <tr>
+                  <td colSpan={loyalty.enabled ? 7 : 6} className="p-8 text-center text-muted-foreground">
+                    No hay productos. Haz clic en "Nuevo Producto" para agregar uno.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        /* ---------- Vista de lista (predeterminada, responsiva) ---------- */
+        <>
+          <div className="hidden landscape:block border rounded-lg overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/50">
+                <tr>
+                  <th className="text-left p-3 font-medium w-12">Img</th>
+                  <th className="text-left p-3 font-medium">Codigo</th>
+                  <th className="text-left p-3 font-medium">Nombre</th>
+                  <th className="text-left p-3 font-medium">Categoria</th>
+                  <th className="text-left p-3 font-medium">Proveedor</th>
+                  <th className="text-right p-3 font-medium">Precio USD</th>
+                  <th className="text-right p-3 font-medium">Stock</th>
+                  {loyalty.enabled && <th className="text-right p-3 font-medium">Puntos</th>}
+                  <th className="text-center p-3 font-medium">Estado</th>
+                  <th className="text-center p-3 font-medium">Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {products.map((p, i) => (
+                  <tr
+                    key={p.id}
+                    data-kbd-active={i === activeIndex}
+                    className={`border-t hover:bg-muted/30 ${i === activeIndex ? 'bg-accent' : ''}`}
+                  >
+                    <td className="p-2">
+                      <ProductThumb productId={p.id} hasImage={!!p.has_image} name={p.name} />
+                    </td>
+                    <td className="p-3 font-mono text-xs">{p.barcode || '-'}</td>
+                    <td className="p-3">{p.name}</td>
+                    <td className="p-3">{p.category_name || '-'}</td>
+                    <td className="p-3 text-muted-foreground text-xs">{p.supplier_name || '-'}</td>
+                    <td className="p-3 text-right">${p.price_usd.toFixed(2)}{p.is_by_weight ? '/kg' : ''}</td>
+                    <td className="p-3 text-right">
+                      <span className={p.stock <= p.min_stock ? 'text-red-500 font-semibold' : ''}>
+                        {p.stock}
+                      </span>
+                    </td>
+                    {loyalty.enabled && (
+                      <td className="p-3 text-right">
+                        <span className="inline-flex items-center gap-1 justify-end">
+                          <Star className="h-3.5 w-3.5 text-amber-500" />
+                          {productPoints[p.id] ?? 0}
+                        </span>
+                      </td>
+                    )}
+                    <td className="p-3 text-center">
+                      <Badge variant={p.is_active ? 'default' : 'secondary'}>
+                        {p.is_active ? 'Activo' : 'Inactivo'}
+                      </Badge>
+                    </td>
+                    <td className="p-3 text-center space-x-1">
+                      <Button variant="ghost" size="icon" onClick={() => openStats(p)} title="Estadisticas">
+                        <BarChart3 className="h-4 w-4" />
+                      </Button>
+                      <Button variant="ghost" size="icon" onClick={() => openEditDialog(p)} title="Editar">
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button variant="ghost" size="icon" onClick={() => handleToggleActive(p.id)} title={p.is_active ? 'Desactivar' : 'Activar'}>
+                        {p.is_active ? (
+                          <ToggleRight className="h-4 w-4" />
+                        ) : (
+                          <ToggleLeft className="h-4 w-4" />
+                        )}
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+                {products.length === 0 && (
+                  <tr>
+                    <td colSpan={loyalty.enabled ? 10 : 9} className="p-8 text-center text-muted-foreground">
+                      No hay productos. Haz clic en "Nuevo Producto" para agregar uno.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="landscape:hidden space-y-2">
+            {products.map((p, i) => (
+              <div
+                key={p.id}
+                data-kbd-active={i === activeIndex}
+                className={`border rounded-lg p-3 space-y-2 ${i === activeIndex ? 'bg-accent' : ''}`}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <ProductThumb productId={p.id} hasImage={!!p.has_image} name={p.name} />
+                    <span className="font-medium">{p.name}</span>
+                  </div>
                   <Badge variant={p.is_active ? 'default' : 'secondary'}>
                     {p.is_active ? 'Activo' : 'Inactivo'}
                   </Badge>
-                </td>
-                <td className="p-3 text-center space-x-1">
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-muted-foreground">Codigo</span>
+                  <span className="font-medium text-foreground">{p.barcode || '-'}</span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-muted-foreground">Categoria</span>
+                  <span className="font-medium text-foreground">{p.category_name || '-'}</span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-muted-foreground">Proveedor</span>
+                  <span className="font-medium text-foreground">{p.supplier_name || '-'}</span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-muted-foreground">Precio USD</span>
+                  <span className="font-medium text-foreground">${p.price_usd.toFixed(2)}{p.is_by_weight ? '/kg' : ''}</span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-muted-foreground">Stock</span>
+                  <span className={p.stock <= p.min_stock ? 'text-red-500 font-semibold' : 'font-medium text-foreground'}>
+                    {p.stock}
+                  </span>
+                </div>
+                {loyalty.enabled && (
+                  <div className="flex justify-between text-xs">
+                    <span className="text-muted-foreground">Puntos</span>
+                    <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                      <Star className="h-3.5 w-3.5 text-amber-500" />
+                      {productPoints[p.id] ?? 0}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-end gap-1 pt-1 border-t">
                   <Button variant="ghost" size="icon" onClick={() => openStats(p)} title="Estadisticas">
                     <BarChart3 className="h-4 w-4" />
                   </Button>
@@ -244,90 +484,17 @@ export default function ProductsPage(): JSX.Element {
                       <ToggleLeft className="h-4 w-4" />
                     )}
                   </Button>
-                </td>
-              </tr>
+                </div>
+              </div>
             ))}
             {products.length === 0 && (
-              <tr>
-                <td colSpan={loyalty.enabled ? 10 : 9} className="p-8 text-center text-muted-foreground">
-                  No hay productos. Haz clic en "Nuevo Producto" para agregar uno.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="landscape:hidden space-y-2">
-        {products.map((p, i) => (
-          <div
-            key={p.id}
-            data-kbd-active={i === activeIndex}
-            className={`border rounded-lg p-3 space-y-2 ${i === activeIndex ? 'bg-accent' : ''}`}
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <ProductThumb productId={p.id} hasImage={!!p.has_image} name={p.name} />
-                <span className="font-medium">{p.name}</span>
-              </div>
-              <Badge variant={p.is_active ? 'default' : 'secondary'}>
-                {p.is_active ? 'Activo' : 'Inactivo'}
-              </Badge>
-            </div>
-            <div className="flex justify-between text-xs">
-              <span className="text-muted-foreground">Codigo</span>
-              <span className="font-medium text-foreground">{p.barcode || '-'}</span>
-            </div>
-            <div className="flex justify-between text-xs">
-              <span className="text-muted-foreground">Categoria</span>
-              <span className="font-medium text-foreground">{p.category_name || '-'}</span>
-            </div>
-            <div className="flex justify-between text-xs">
-              <span className="text-muted-foreground">Proveedor</span>
-              <span className="font-medium text-foreground">{p.supplier_name || '-'}</span>
-            </div>
-            <div className="flex justify-between text-xs">
-              <span className="text-muted-foreground">Precio USD</span>
-              <span className="font-medium text-foreground">${p.price_usd.toFixed(2)}{p.is_by_weight ? '/kg' : ''}</span>
-            </div>
-            <div className="flex justify-between text-xs">
-              <span className="text-muted-foreground">Stock</span>
-              <span className={p.stock <= p.min_stock ? 'text-red-500 font-semibold' : 'font-medium text-foreground'}>
-                {p.stock}
-              </span>
-            </div>
-            {loyalty.enabled && (
-              <div className="flex justify-between text-xs">
-                <span className="text-muted-foreground">Puntos</span>
-                <span className="inline-flex items-center gap-1 font-medium text-foreground">
-                  <Star className="h-3.5 w-3.5 text-amber-500" />
-                  {productPoints[p.id] ?? 0}
-                </span>
+              <div className="p-8 text-center text-muted-foreground text-sm">
+                No hay productos. Haz clic en "Nuevo Producto" para agregar uno.
               </div>
             )}
-            <div className="flex justify-end gap-1 pt-1 border-t">
-              <Button variant="ghost" size="icon" onClick={() => openStats(p)} title="Estadisticas">
-                <BarChart3 className="h-4 w-4" />
-              </Button>
-              <Button variant="ghost" size="icon" onClick={() => openEditDialog(p)} title="Editar">
-                <Pencil className="h-4 w-4" />
-              </Button>
-              <Button variant="ghost" size="icon" onClick={() => handleToggleActive(p.id)} title={p.is_active ? 'Desactivar' : 'Activar'}>
-                {p.is_active ? (
-                  <ToggleRight className="h-4 w-4" />
-                ) : (
-                  <ToggleLeft className="h-4 w-4" />
-                )}
-              </Button>
-            </div>
           </div>
-        ))}
-        {products.length === 0 && (
-          <div className="p-8 text-center text-muted-foreground text-sm">
-            No hay productos. Haz clic en "Nuevo Producto" para agregar uno.
-          </div>
-        )}
-      </div>
+        </>
+      )}
 
       {productTotal > PRODUCT_PAGE_SIZE && (
         <div className="flex items-center justify-between text-sm">

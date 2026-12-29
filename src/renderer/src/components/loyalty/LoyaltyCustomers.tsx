@@ -12,6 +12,7 @@ import { formatUSD } from '@/lib/currency'
 import { useLoyalty, pointsActive, ticketsActive } from '@/hooks/useLoyalty'
 import { Star, Ticket, ChevronRight, Search } from 'lucide-react'
 import { rewardSummary } from './LoyaltyRewards'
+import { ListRowsSkeleton } from '@/components/ui/skeleton'
 
 interface CustomerPoints {
   customer_id: number
@@ -60,18 +61,24 @@ export default function LoyaltyCustomers(): JSX.Element {
   const [addTickets, setAddTickets] = useState('')
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     void load()
   }, [])
 
   async function load(): Promise<void> {
-    const [b, r] = await Promise.all([
-      window.api.getLoyaltyBalances() as Promise<CustomerPoints[]>,
-      window.api.listLoyaltyRewards(true) as Promise<Reward[]>
-    ])
-    setBalances(b)
-    setRewards(r)
+    setLoading(true)
+    try {
+      const [b, r] = await Promise.all([
+        window.api.getLoyaltyBalances() as Promise<CustomerPoints[]>,
+        window.api.listLoyaltyRewards(true) as Promise<Reward[]>
+      ])
+      setBalances(b)
+      setRewards(r)
+    } finally {
+      setLoading(false)
+    }
   }
 
   async function openCustomer(c: CustomerPoints): Promise<void> {
@@ -179,7 +186,9 @@ export default function LoyaltyCustomers(): JSX.Element {
             />
           </div>
         )}
-        {filtered.length > 0 ? (
+        {loading && balances.length === 0 ? (
+          <ListRowsSkeleton count={6} />
+        ) : filtered.length > 0 ? (
           <div className="divide-y rounded-lg border">
             {filtered.map((c) => (
               <button

@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Award, Plus, Trash2, Save, Gift } from 'lucide-react'
 import { useLoyalty } from '@/hooks/useLoyalty'
+import { ListRowsSkeleton } from '@/components/ui/skeleton'
 
 interface Level {
   id: number
@@ -40,17 +41,23 @@ export default function LoyaltyLevels(): JSX.Element {
   const [levels, setLevels] = useState<Level[]>([])
   const [benefits, setBenefits] = useState<Record<number, Benefit[]>>({})
   const [windowMonths, setWindowMonths] = useState(String(status.level_window_months))
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => setWindowMonths(String(status.level_window_months)), [status.level_window_months])
 
   const load = useCallback(async (): Promise<void> => {
-    const ls = (await window.api.listLoyaltyLevels()) as Level[]
-    setLevels(ls)
-    const map: Record<number, Benefit[]> = {}
-    for (const l of ls) {
-      map[l.id] = (await window.api.getLevelBenefits(l.id)) as Benefit[]
+    setLoading(true)
+    try {
+      const ls = (await window.api.listLoyaltyLevels()) as Level[]
+      setLevels(ls)
+      const map: Record<number, Benefit[]> = {}
+      for (const l of ls) {
+        map[l.id] = (await window.api.getLevelBenefits(l.id)) as Benefit[]
+      }
+      setBenefits(map)
+    } finally {
+      setLoading(false)
     }
-    setBenefits(map)
   }, [])
 
   useEffect(() => {
@@ -166,8 +173,11 @@ export default function LoyaltyLevels(): JSX.Element {
         </CardContent>
       </Card>
 
-      {levels.map((l) => (
-        <Card key={l.id}>
+      {loading && levels.length === 0 ? (
+        <ListRowsSkeleton count={4} />
+      ) : (
+        levels.map((l) => (
+          <Card key={l.id}>
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="flex items-center gap-2 text-base">
               <span
@@ -311,8 +321,9 @@ export default function LoyaltyLevels(): JSX.Element {
               </Button>
             </div>
           </CardContent>
-        </Card>
-      ))}
+          </Card>
+        ))
+      )}
     </div>
   )
 }

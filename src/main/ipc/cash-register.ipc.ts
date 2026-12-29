@@ -34,6 +34,10 @@ export function registerCashRegisterHandlers(db: Database.Database): void {
     return service.getSalesForSession(openedAt)
   })
 
+  ipcMain.handle('cash-register:getCreditSales', (_event, openedAt: string) => {
+    return service.getCreditSalesForSession(openedAt)
+  })
+
   ipcMain.handle(
     'cash-register:update',
     (_event, id: number, amounts: CloseAmounts, notes?: string) => {

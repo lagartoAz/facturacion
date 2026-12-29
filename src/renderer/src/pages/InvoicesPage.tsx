@@ -25,6 +25,7 @@ import { printRaffleTickets } from '@/lib/raffle-tickets'
 import type { ReceiptData } from '../../../shared/receipt'
 import { shareReceiptToWhatsApp } from '@/lib/whatsapp'
 import { isMobileApp } from '@/lib/product-image'
+import { TableSkeleton, CardListSkeleton } from '@/components/ui/skeleton'
 
 interface Invoice {
   id: number
@@ -101,6 +102,7 @@ export default function InvoicesPage(): JSX.Element {
   const [invoiceTickets, setInvoiceTickets] = useState<Record<number, number>>({})
   const [ticketsPrinted, setTicketsPrinted] = useState<Set<number>>(new Set())
   const [tab, setTab] = useState<Tab>('invoices')
+  const [loading, setLoading] = useState(true)
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [quotes, setQuotes] = useState<Quote[]>([])
   const [invoicePage, setInvoicePage] = useState(1)
@@ -121,30 +123,35 @@ export default function InvoicesPage(): JSX.Element {
   const [noteView, setNoteView] = useState<string | null>(null)
 
   const loadInvoices = useCallback(async () => {
-    const filters = {
-      from: dateFrom || undefined,
-      to: dateTo || undefined,
-      page: invoicePage,
-      limit: PAGE_SIZE
-    }
-    const [data, total] = await Promise.all([
-      window.api.getInvoices(filters),
-      window.api.countInvoices({ from: dateFrom || undefined, to: dateTo || undefined })
-    ])
-    setInvoices(data)
-    setInvoiceTotal(total)
-    if (loyalty.enabled) {
-      setInvoicePoints(
-        (await window.api.getLoyaltyPointsByInvoice()) as Record<number, number>
-      )
-      if (loyalty.tickets_enabled) {
-        const [ids, tix] = await Promise.all([
-          window.api.getTicketsPrintedIds() as Promise<number[]>,
-          window.api.getLoyaltyTicketsByInvoice() as Promise<Record<number, number>>
-        ])
-        setTicketsPrinted(new Set(ids))
-        setInvoiceTickets(tix)
+    setLoading(true)
+    try {
+      const filters = {
+        from: dateFrom || undefined,
+        to: dateTo || undefined,
+        page: invoicePage,
+        limit: PAGE_SIZE
       }
+      const [data, total] = await Promise.all([
+        window.api.getInvoices(filters),
+        window.api.countInvoices({ from: dateFrom || undefined, to: dateTo || undefined })
+      ])
+      setInvoices(data)
+      setInvoiceTotal(total)
+      if (loyalty.enabled) {
+        setInvoicePoints(
+          (await window.api.getLoyaltyPointsByInvoice()) as Record<number, number>
+        )
+        if (loyalty.tickets_enabled) {
+          const [ids, tix] = await Promise.all([
+            window.api.getTicketsPrintedIds() as Promise<number[]>,
+            window.api.getLoyaltyTicketsByInvoice() as Promise<Record<number, number>>
+          ])
+          setTicketsPrinted(new Set(ids))
+          setInvoiceTickets(tix)
+        }
+      }
+    } finally {
+      setLoading(false)
     }
   }, [dateFrom, dateTo, invoicePage, loyalty.enabled, loyalty.tickets_enabled])
 
@@ -189,27 +196,37 @@ export default function InvoicesPage(): JSX.Element {
   }
 
   const loadQuotes = useCallback(async () => {
-    setQuotes(
-      await window.api.getQuotes({
-        from: dateFrom || undefined,
-        to: dateTo || undefined
-      })
-    )
+    setLoading(true)
+    try {
+      setQuotes(
+        await window.api.getQuotes({
+          from: dateFrom || undefined,
+          to: dateTo || undefined
+        })
+      )
+    } finally {
+      setLoading(false)
+    }
   }, [dateFrom, dateTo])
 
   const loadIntakes = useCallback(async () => {
-    const filters = {
-      from: dateFrom || undefined,
-      to: dateTo || undefined,
-      page: intakePage,
-      limit: PAGE_SIZE
+    setLoading(true)
+    try {
+      const filters = {
+        from: dateFrom || undefined,
+        to: dateTo || undefined,
+        page: intakePage,
+        limit: PAGE_SIZE
+      }
+      const [data, total] = await Promise.all([
+        window.api.getPurchases(filters),
+        window.api.countPurchases({ from: dateFrom || undefined, to: dateTo || undefined })
+      ])
+      setIntakes(data as Intake[])
+      setIntakeTotal(total as number)
+    } finally {
+      setLoading(false)
     }
-    const [data, total] = await Promise.all([
-      window.api.getPurchases(filters),
-      window.api.countPurchases({ from: dateFrom || undefined, to: dateTo || undefined })
-    ])
-    setIntakes(data as Intake[])
-    setIntakeTotal(total as number)
   }, [dateFrom, dateTo, intakePage])
 
   useEffect(() => {
@@ -571,7 +588,23 @@ export default function InvoicesPage(): JSX.Element {
         </Button>
       </div>
 
-      {tab === 'invoices' && (
+      {tab === 'invoices' && (loading && invoices.length === 0 ? (
+        <>
+          <div className="hidden landscape:block">
+            <TableSkeleton
+              rows={8}
+              cols={
+                7 +
+                (loyalty.enabled ? 1 : 0) +
+                (loyalty.enabled && loyalty.tickets_enabled && loyalty.raffle_enabled ? 1 : 0)
+              }
+            />
+          </div>
+          <div className="landscape:hidden">
+            <CardListSkeleton count={6} />
+          </div>
+        </>
+      ) : (
         <>
           <div className="border rounded-lg overflow-x-auto hidden landscape:block">
             <table className="w-full text-sm">
@@ -766,7 +799,7 @@ export default function InvoicesPage(): JSX.Element {
             )}
           </div>
         </>
-      )}
+      ))}
 
       {tab === 'invoices' && invoiceTotal > PAGE_SIZE && (
         <div className="flex items-center justify-between text-sm">
@@ -797,7 +830,16 @@ export default function InvoicesPage(): JSX.Element {
         </div>
       )}
 
-      {tab === 'quotes' && (
+      {tab === 'quotes' && (loading && quotes.length === 0 ? (
+        <>
+          <div className="hidden landscape:block">
+            <TableSkeleton rows={8} cols={5} />
+          </div>
+          <div className="landscape:hidden">
+            <CardListSkeleton count={6} />
+          </div>
+        </>
+      ) : (
         <>
           <div className="border rounded-lg overflow-x-auto hidden landscape:block">
             <table className="w-full text-sm">
@@ -907,9 +949,18 @@ export default function InvoicesPage(): JSX.Element {
             )}
           </div>
         </>
-      )}
+      ))}
 
-      {tab === 'intakes' && (
+      {tab === 'intakes' && (loading && intakes.length === 0 ? (
+        <>
+          <div className="hidden landscape:block">
+            <TableSkeleton rows={8} cols={6} />
+          </div>
+          <div className="landscape:hidden">
+            <CardListSkeleton count={6} />
+          </div>
+        </>
+      ) : (
         <>
           <div className="border rounded-lg overflow-x-auto hidden landscape:block">
             <table className="w-full text-sm">
@@ -977,7 +1028,7 @@ export default function InvoicesPage(): JSX.Element {
             )}
           </div>
         </>
-      )}
+      ))}
 
       {tab === 'intakes' && intakeTotal > PAGE_SIZE && (
         <div className="flex items-center justify-between text-sm">

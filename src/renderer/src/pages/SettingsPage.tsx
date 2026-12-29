@@ -6,8 +6,14 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
-import { Save, Clock, ShieldCheck, FolderOpen, HardDrive, Usb, FileSpreadsheet, Package, FileText, Upload, AlertTriangle, Database, MoveRight, Printer, RefreshCw, Keyboard, X, RotateCcw, Network, Server, Sun, Moon, Smartphone } from 'lucide-react'
+import { Save, Clock, ShieldCheck, FolderOpen, HardDrive, Usb, FileSpreadsheet, Package, FileText, Upload, AlertTriangle, Database, MoveRight, Printer, RefreshCw, Keyboard, X, RotateCcw, Network, Server, Sun, Moon, Smartphone, List, LayoutGrid, Table2 } from 'lucide-react'
 import { getTheme, setTheme as applyThemeChoice, type Theme } from '@/lib/theme'
+import {
+  useInventoryView,
+  setInventoryView,
+  INVENTORY_VIEW_OPTIONS,
+  type InventoryView
+} from '@/lib/inventory-view'
 import {
   Dialog,
   DialogContent,
@@ -83,6 +89,7 @@ export default function SettingsPage(): JSX.Element {
   const [criticalDebtThreshold, setCriticalDebtThreshold] = useState('40')
   const [saved, setSaved] = useState(false)
   const [theme, setThemeState] = useState<Theme>(() => getTheme())
+  const inventoryView = useInventoryView()
   const [currentTime, setCurrentTime] = useState(new Date())
   const [backups, setBackups] = useState<BackupEntry[]>([])
   const [backupDir, setBackupDir] = useState('')
@@ -527,6 +534,40 @@ export default function SettingsPage(): JSX.Element {
               Oscuro
             </Button>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg flex items-center gap-2">
+            <Package className="h-5 w-5" />
+            Vista del inventario
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Label className="mb-2 block">Como se muestra la lista de productos</Label>
+          <div className="flex gap-2">
+            {INVENTORY_VIEW_OPTIONS.map(({ value, label }) => {
+              const Icon = value === 'grid' ? LayoutGrid : value === 'compact' ? Table2 : List
+              return (
+                <Button
+                  key={value}
+                  type="button"
+                  variant={inventoryView === value ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => setInventoryView(value as InventoryView)}
+                  className="flex-1"
+                >
+                  <Icon className="mr-2 h-4 w-4" />
+                  {label}
+                </Button>
+              )
+            })}
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Lista: tabla detallada. Cuadricula: tarjetas con imagen. Compacta: tabla densa tipo matriz.
+            Se guarda en este dispositivo.
+          </p>
         </CardContent>
       </Card>
 

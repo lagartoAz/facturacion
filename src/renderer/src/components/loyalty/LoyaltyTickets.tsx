@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Ticket, Printer, CheckCircle2 } from 'lucide-react'
 import { printRaffleTickets, printManualTickets } from '@/lib/raffle-tickets'
+import { ListRowsSkeleton } from '@/components/ui/skeleton'
 
 interface EarnedTicket {
   invoice_id: number
@@ -95,7 +96,7 @@ export default function LoyaltyTickets(): JSX.Element {
           <p className="rounded-md bg-primary/10 p-2 text-center text-xs text-primary">{notice}</p>
         )}
         {loading ? (
-          <p className="py-8 text-center text-muted-foreground">Cargando…</p>
+          <ListRowsSkeleton count={6} />
         ) : rows.length === 0 ? (
           <p className="py-8 text-center text-muted-foreground">
             Todavía no se han generado tickets de rifa.
@@ -158,7 +159,7 @@ export default function LoyaltyTickets(): JSX.Element {
       </CardHeader>
       <CardContent className="space-y-3">
         {loading ? (
-          <p className="py-8 text-center text-muted-foreground">Cargando…</p>
+          <ListRowsSkeleton count={6} />
         ) : manualRows.length === 0 ? (
           <p className="py-8 text-center text-muted-foreground">
             Aún no hay tickets manuales ni por canje.

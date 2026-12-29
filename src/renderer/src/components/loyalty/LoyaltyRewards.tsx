@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Gift, Plus, Trash2, Pencil, X } from 'lucide-react'
+import { ListRowsSkeleton } from '@/components/ui/skeleton'
 
 interface Reward {
   id: number
@@ -41,13 +42,19 @@ export default function LoyaltyRewards(): JSX.Element {
   const [form, setForm] = useState(emptyForm)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [showForm, setShowForm] = useState(false)
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     void load()
   }, [])
 
   async function load(): Promise<void> {
-    setRewards((await window.api.listLoyaltyRewards()) as Reward[])
+    setLoading(true)
+    try {
+      setRewards((await window.api.listLoyaltyRewards()) as Reward[])
+    } finally {
+      setLoading(false)
+    }
   }
 
   function startNew(): void {
@@ -192,7 +199,9 @@ export default function LoyaltyRewards(): JSX.Element {
           </div>
         )}
 
-        {rewards.length > 0 ? (
+        {loading && rewards.length === 0 ? (
+          <ListRowsSkeleton count={5} />
+        ) : rewards.length > 0 ? (
           <div className="divide-y rounded-lg border">
             {rewards.map((r) => (
               <div key={r.id} className="flex items-center gap-3 p-3">

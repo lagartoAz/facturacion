@@ -673,4 +673,17 @@ export function runMigrations(db: Database.Database): void {
     db.exec(`ALTER TABLE customers ADD COLUMN credit_grace_until TEXT;`)
     db.pragma('user_version = 28')
   }
+
+  if (version < 29) {
+    // Pago mixto por moneda: cada línea de pago guarda ahora la moneda en que se
+    // recibió y el monto en esa moneda (amount_native), además del equivalente en
+    // USD (amount, que sigue siendo la fuente de verdad para los totales). Las
+    // filas existentes se asumen en USD (amount_native = amount).
+    db.exec(`
+      ALTER TABLE invoice_payments ADD COLUMN currency TEXT NOT NULL DEFAULT 'USD';
+      ALTER TABLE invoice_payments ADD COLUMN amount_native REAL;
+      UPDATE invoice_payments SET amount_native = amount WHERE amount_native IS NULL;
+    `)
+    db.pragma('user_version = 29')
+  }
 }

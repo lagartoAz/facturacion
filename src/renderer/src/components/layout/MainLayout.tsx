@@ -4,6 +4,7 @@ import { ArrowLeft, Menu, ShoppingCart } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { isMobileApp } from '@/lib/product-image'
 import { AppSidebar, navItems } from './AppSidebar'
+import { RemoteActivityToaster } from '@/components/RemoteActivityToaster'
 
 function matchesShortcut(e: KeyboardEvent, combo: string): boolean {
   if (!combo) return false
@@ -139,6 +140,9 @@ export function MainLayout(): JSX.Element {
           <Outlet />
         </main>
       </div>
+
+      {/* Toasts for sales/intakes made from remote terminals (primary only). */}
+      <RemoteActivityToaster />
     </div>
   )
 }

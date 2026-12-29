@@ -14,10 +14,14 @@ import {
   ArrowLeft,
   Settings,
   Moon,
-  Sun
+  Sun,
+  List,
+  LayoutGrid,
+  Table2
 } from 'lucide-react'
 import ConnectScreen from '@/components/ConnectScreen'
 import { getTheme, setTheme, type Theme } from '@/lib/theme'
+import { useInventoryView, setInventoryView, type InventoryView } from '@/lib/inventory-view'
 import { useInventory } from './useInventory'
 import InventoryList from './InventoryList'
 
@@ -29,6 +33,7 @@ export default function InventoryApp(): JSX.Element {
   const [showConnect, setShowConnect] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [theme, setThemeState] = useState<Theme>(getTheme())
+  const view = useInventoryView()
 
   function toggleTheme(): void {
     const next: Theme = theme === 'dark' ? 'light' : 'dark'
@@ -77,6 +82,24 @@ export default function InventoryApp(): JSX.Element {
             {syncedLabel && (
               <p className="text-[11px] text-muted-foreground">Datos del {syncedLabel}</p>
             )}
+          </div>
+          <div className="flex rounded-md border p-0.5">
+            {([
+              ['list', List, 'Lista'],
+              ['grid', LayoutGrid, 'Cuadrícula'],
+              ['compact', Table2, 'Compacta'],
+            ] as [InventoryView, typeof List, string][]).map(([val, Icon, title]) => (
+              <Button
+                key={val}
+                variant={view === val ? 'default' : 'ghost'}
+                size="icon"
+                className="h-8 w-8"
+                onClick={() => setInventoryView(val)}
+                title={title}
+              >
+                <Icon className="h-4 w-4" />
+              </Button>
+            ))}
           </div>
           <Button
             variant="ghost"

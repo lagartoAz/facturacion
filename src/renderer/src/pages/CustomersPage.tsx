@@ -17,6 +17,7 @@ import { format } from 'date-fns'
 import { useLoyalty } from '@/hooks/useLoyalty'
 import { useListKeyboardNav } from '@/hooks/use-list-keyboard-nav'
 import CustomerStatsDialog from '@/components/CustomerStatsDialog'
+import { TableSkeleton, CardListSkeleton } from '@/components/ui/skeleton'
 
 interface Customer {
   id: number
@@ -123,6 +124,7 @@ export default function CustomersPage(): JSX.Element {
   const [grantTickets, setGrantTickets] = useState('')
   // Prórroga de pago (fecha hasta la cual el deudor no cuenta como crítico).
   const [graceUntil, setGraceUntil] = useState('')
+  const [loading, setLoading] = useState(true)
 
   const { status: loyalty } = useLoyalty()
 
@@ -140,16 +142,21 @@ export default function CustomersPage(): JSX.Element {
   }, [])
 
   const loadCustomers = useCallback(async () => {
-    const [customersData, balancesData, overdueData, sectorsData] = await Promise.all([
-      window.api.getCustomers(search || undefined),
-      window.api.getCustomerBalances(),
-      window.api.getCustomerOverdueMonths() as Promise<Record<number, number>>,
-      window.api.getCustomerSectors() as Promise<string[]>
-    ])
-    setCustomers(customersData)
-    setBalances(balancesData)
-    setOverdue(overdueData)
-    setSectors(sectorsData)
+    setLoading(true)
+    try {
+      const [customersData, balancesData, overdueData, sectorsData] = await Promise.all([
+        window.api.getCustomers(search || undefined),
+        window.api.getCustomerBalances(),
+        window.api.getCustomerOverdueMonths() as Promise<Record<number, number>>,
+        window.api.getCustomerSectors() as Promise<string[]>
+      ])
+      setCustomers(customersData)
+      setBalances(balancesData)
+      setOverdue(overdueData)
+      setSectors(sectorsData)
+    } finally {
+      setLoading(false)
+    }
   }, [search])
 
   // Points / raffle entries per customer, loaded only when the add-on is on.
@@ -497,6 +504,14 @@ export default function CustomersPage(): JSX.Element {
         const totalPages = customerTotalPages
         const page = customerCurrentPage
         const paged = pagedCustomers
+        if (loading && customers.length === 0) {
+          return (
+            <>
+              <div className="hidden landscape:block"><TableSkeleton rows={8} cols={7} /></div>
+              <div className="landscape:hidden"><CardListSkeleton count={6} /></div>
+            </>
+          )
+        }
         return (
           <>
             <div className="hidden landscape:block border rounded-lg overflow-x-auto">

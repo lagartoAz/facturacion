@@ -1,7 +1,56 @@
 import { createServer, type Server } from 'http'
-import { app } from 'electron'
+import { app, BrowserWindow, Notification } from 'electron'
 import { invokeChannel } from './handler-registry'
 import { getNetworkConfig, getLanAddresses } from '../services/network-config.service'
+
+export interface RemoteActivity {
+  kind: 'sale' | 'intake'
+  title: string
+  body: string
+  at: number
+}
+
+const money = (n: number): string =>
+  `$${(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+// A terminal just wrote through /rpc. Tell the primary's own UI (toast) and the
+// desktop OS (native notification) so staff notice remote sales/intakes even when
+// the window is in the background. Best-effort: never throws into the request.
+function notifyRemoteActivity(channel: string, result: unknown): void {
+  try {
+    const r = (result ?? {}) as Record<string, unknown>
+    let activity: RemoteActivity | null = null
+    if (channel === 'invoices:create') {
+      const num = (r.invoice_number as string) || ''
+      const customer = (r.customer_name as string) || ''
+      activity = {
+        kind: 'sale',
+        title: 'Venta desde una terminal',
+        body: `Factura ${num} · ${money(r.total_usd as number)}${customer ? ` · ${customer}` : ''}`,
+        at: Date.now()
+      }
+    } else if (channel === 'purchases:create') {
+      const supplier = (r.supplier_name as string) || ''
+      const units = (r.total_items as number) ?? 0
+      activity = {
+        kind: 'intake',
+        title: 'Ingreso de inventario desde una terminal',
+        body: `${units} unidad(es)${supplier ? ` · ${supplier}` : ''} · ${money(r.total_cost as number)}`,
+        at: Date.now()
+      }
+    }
+    if (!activity) return
+
+    for (const win of BrowserWindow.getAllWindows()) {
+      win.webContents.send('remote:activity', activity)
+    }
+    if (Notification.isSupported()) {
+      new Notification({ title: activity.title, body: activity.body }).show()
+    }
+  } catch {
+    // ignore — notifications must never break a client's request
+  }
+}
 
 // Channels that only make sense on the machine running them (printing, dialogs,
 // USB license, local DB/backup management). Clients keep these local, and the
@@ -124,6 +173,9 @@ export function startRpcServer(): Promise<{ port: number }> {
           }
           try {
             const result = await invokeChannel(channel, args ?? [])
+            // This path only runs for remote (terminal) calls, so any sale/intake
+            // here came from another device — notify the primary.
+            notifyRemoteActivity(channel, result)
             res.writeHead(200, { 'Content-Type': 'application/json' })
             res.end(JSON.stringify({ ok: true, result }))
           } catch (err) {

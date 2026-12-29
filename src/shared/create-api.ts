@@ -216,6 +216,10 @@ export function createApi(invoke: Invoke) {
       invoke('cash-register:close', countedAmounts, notes),
     getCashRegisterHistory: () => invoke('cash-register:getHistory'),
     getCashRegisterSales: (openedAt: string) => invoke('cash-register:getSales', openedAt),
+    getCashRegisterCreditSales: (openedAt: string) =>
+      invoke('cash-register:getCreditSales', openedAt) as Promise<
+        { customer_id: number | null; customer_name: string; total_usd: number; count: number }[]
+      >,
     updateCashRegister: (
       id: number,
       amounts: { usd: number; ves: number; cop: number },

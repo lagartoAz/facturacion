@@ -7,6 +7,7 @@ import { formatUSD, formatVES, formatCOP, convertCurrency } from '@/lib/currency
 import { format, subDays, startOfYear, endOfYear, subMonths, startOfMonth, endOfMonth } from 'date-fns'
 import { CartesianGrid, Line, LineChart, XAxis, BarChart, Bar } from 'recharts'
 import { useLoyalty } from '@/hooks/useLoyalty'
+import { StatCardsSkeleton, ChartSkeleton } from '@/components/ui/skeleton'
 import {
   ChartContainer,
   ChartTooltip,
@@ -79,6 +80,7 @@ export default function DashboardPage(): JSX.Element {
   const [raffle, setRaffle] = useState<{ name: string; participants: number; entries: number } | null>(
     null
   )
+  const [loading, setLoading] = useState(true)
 
   // Figures tied to the chosen period reload whenever it changes.
   useEffect(() => {
@@ -137,6 +139,8 @@ export default function DashboardPage(): JSX.Element {
   }
 
   async function loadStatic(): Promise<void> {
+    setLoading(true)
+    try {
     const today = format(new Date(), 'yyyy-MM-dd')
     const weekAgo = format(subDays(new Date(), 7), 'yyyy-MM-dd')
 
@@ -153,6 +157,9 @@ export default function DashboardPage(): JSX.Element {
 
     // Deudor crítico = 2+ meses de atraso en su deuda más vieja (no por monto).
     setCriticalDebtors(Object.values(overdue).filter((m) => m >= 2).length)
+    } finally {
+      setLoading(false)
+    }
   }
 
   const getRate = (currency: string): number =>
@@ -252,6 +259,13 @@ export default function DashboardPage(): JSX.Element {
         <Button variant={activePreset === 'year' ? 'default' : 'outline'} size="sm" onClick={setYear}>Año</Button>
       </div>
 
+      {loading ? (
+        <div className="space-y-6">
+          <StatCardsSkeleton count={4} />
+          <ChartSkeleton />
+        </div>
+      ) : (
+      <>
       {/* Summary cards */}
       <div className="grid grid-cols-2 landscape:grid-cols-3 gap-4">
         <Card>
@@ -453,6 +467,8 @@ export default function DashboardPage(): JSX.Element {
           )}
         </CardContent>
       </Card>
+      </>
+      )}
     </div>
   )
 }
